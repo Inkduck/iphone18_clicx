@@ -106,8 +106,10 @@ export function setDayPlan(data, athleteId, date, plan) {
   // phase null = follow the race date automatically; only an explicit phase choice is stored.
   const phase = plan.phase !== undefined ? plan.phase : prev?.phase ?? null;
   const gPerKg = plan.gPerKg !== undefined ? plan.gPerKg : prev?.gPerKg ?? '';
-  if (phase == null && gPerKg === '') delete days[date];
-  else days[date] = { id: prev?.id ?? uid(), phase, gPerKg };
+  // Optional protein target for this one day (g/kg), set by the coach. Empty = use the athlete's profile target, if any.
+  const proteinGPerKg = plan.proteinGPerKg !== undefined ? plan.proteinGPerKg : prev?.proteinGPerKg ?? '';
+  if (phase == null && gPerKg === '' && proteinGPerKg === '') delete days[date];
+  else days[date] = { id: prev?.id ?? uid(), phase, gPerKg, proteinGPerKg };
   return { ...data, dayPlans: { ...data.dayPlans, [athleteId]: days } };
 }
 

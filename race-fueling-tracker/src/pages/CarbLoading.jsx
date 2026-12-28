@@ -2,7 +2,7 @@ import React from 'react';
 import { Card, Field, TargetSummary, Progress, Badge, fmt } from '../components/ui.jsx';
 import {
   CARB_RANGES, PHASES, phaseLabel, dayTarget, entriesFor, sumEntries, progress,
-  raceDurationMinutes, loadingStrategyNote, isValidGPerKg,
+  raceDurationMinutes, loadingStrategyNote, isValidGPerKg, isValidMacroGPerKg,
 } from '../lib/calc.js';
 import { addDays, formatDate, isValidISODate, formatDuration } from '../lib/dates.js';
 import { raceTypeLabel } from '../lib/fueling.js';
@@ -13,7 +13,7 @@ const CALENDAR = [
   [0, 'Race day'], [1, 'D+1'], [2, 'D+2'],
 ];
 
-export default function CarbLoading({ data, update, athlete, today, diaryDate, setDiaryDate, go }) {
+export default function CarbLoading({ data, update, athlete, today, diaryDate, setDiaryDate, go, role = null }) {
   const date = diaryDate;
   const t = dayTarget(data, athlete, date);
   const consumed = sumEntries(entriesFor(data, athlete.id, date)).carbs;
@@ -23,7 +23,11 @@ export default function CarbLoading({ data, update, athlete, today, diaryDate, s
 
   const setPhase = (phase) => update((d) => ops.setDayPlan(d, athlete.id, date, { phase, gPerKg: '' }));
   const setGPerKg = (v) => update((d) => ops.setDayPlan(d, athlete.id, date, { phase: plan?.phase ?? null, gPerKg: v === '' ? '' : Number(v) }));
-  const reset = () => update((d) => ops.clearDayPlan(d, athlete.id, date));
+  // Resetting the carb target keeps a protein target set for the day (it is a separate setting).
+  const reset = () => update((d) => ops.setDayPlan(d, athlete.id, date, { phase: null, gPerKg: '' }));
+  const setProtein = (v) => update((d) => ops.setDayPlan(d, athlete.id, date, { proteinGPerKg: v === '' ? '' : Number(v) }));
+  const athleteView = role === 'athlete'; // athletes see the protein target, the coach sets it
+  const pInvalid = plan && plan.proteinGPerKg !== '' && plan.proteinGPerKg != null && !isValidMacroGPerKg(plan.proteinGPerKg, 4);
 
   const gInvalid = plan && plan.gPerKg !== '' && !isValidGPerKg(plan.gPerKg);
   const outside = isValidGPerKg(t.gPerKg) && (t.gPerKg < 3 || t.gPerKg > 12);
@@ -55,6 +59,11 @@ export default function CarbLoading({ data, update, athlete, today, diaryDate, s
             <input type="number" inputMode="decimal" step="0.5" min="0" max="20"
               value={plan?.gPerKg ?? ''} placeholder={String(t.suggested)} onChange={(e) => setGPerKg(e.target.value)} />
           </Field>
+          <Field label="Protein target for this day (g/kg) · set by coach" error={pInvalid ? 'Enter 0.1–4 g/kg, or leave blank.' : null}
+            hint={athlete.proteinGPerKg !== '' && isValidMacroGPerKg(athlete.proteinGPerKg, 4) ? `Blank = the athlete's usual ${fmt(athlete.proteinGPerKg, 1)} g/kg` : 'Blank = no protein target for this day'}>
+            <input type="number" inputMode="decimal" step="0.1" min="0.1" max="4" disabled={athleteView}
+              value={plan?.proteinGPerKg ?? ''} onChange={(e) => setProtein(e.target.value)} />
+          </Field>
           <Field label="Body weight on this date">
             <div className={`readout ${t.weightValid ? '' : 'warn-inline'}`}>{t.weightValid ? `${fmt(t.weightKg, 1)} kg` : 'Missing / invalid'}</div>
           </Field>
@@ -77,7 +86,7 @@ export default function CarbLoading({ data, update, athlete, today, diaryDate, s
         {outside && <p className="warn">{fmt(t.gPerKg, 1)} g/kg/day is outside the usual 3–12 g/kg/day guidance. Double-check this is intended.</p>}
         <TargetSummary {...p} invalidReason={!t.weightValid ? 'No target calculated: body weight is missing or invalid. Update it in Athletes.' : null} />
         <div className="row-actions">
-          {plan && <button className="btn btn-small" onClick={reset}>Reset to suggested</button>}
+          {plan && (plan.phase != null || (plan.gPerKg !== '' && plan.gPerKg != null)) && <button className="btn btn-small" onClick={reset}>Reset to suggested</button>}
           <button className="btn btn-small" onClick={() => go('diary')}>Open food diary for {formatDate(date)}</button>
         </div>
       </Card>
@@ -91,7 +100,7 @@ export default function CarbLoading({ data, update, athlete, today, diaryDate, s
             <div className="table-wrap">
               <table className="table calendar">
                 <thead>
-                  <tr><th>Day</th><th>Date</th><th className="hide-sm">Phase</th><th className="num">g/kg</th><th className="num">Target</th><th className="num">Actual</th><th className="num">Left</th><th></th></tr>
+                  <tr><th>Day</th><th>Date</th><th className="hide-sm">Phase</th><th className="num">g/kg</th><th className="num hide-sm">Protein g/kg</th><th className="num">Target</th><th className="num">Actual</th><th className="num">Left</th><th></th></tr>
                 </thead>
                 <tbody>
                   {CALENDAR.map(([offset, label], i) => {
@@ -104,7 +113,7 @@ export default function CarbLoading({ data, update, athlete, today, diaryDate, s
                     const prevGroup = i > 0 ? (CALENDAR[i - 1][0] <= -4 ? 'D-7 to D-4' : CALENDAR[i - 1][0] > 0 ? 'Post-race recovery' : null) : null;
                     return (
                       <React.Fragment key={d}>
-                        {group && group !== prevGroup && <tr className="group-row"><td colSpan={8}>{group}</td></tr>}
+                        {group && group !== prevGroup && <tr className="group-row"><td colSpan={9}>{group}</td></tr>}
                         <tr className={`${d === today ? 'row-today' : ''} ${d === date ? 'row-active' : ''} ${offset === 0 ? 'row-race' : ''}`}>
                           <td><button className="link" onClick={() => setDiaryDate(d)}>{label}</button></td>
                           <td>{formatDate(d)}</td>
@@ -113,6 +122,11 @@ export default function CarbLoading({ data, update, athlete, today, diaryDate, s
                             <input className="input-compact" type="number" inputMode="decimal" step="0.5" aria-label={`g/kg for ${label}`}
                               value={dp?.gPerKg ?? ''} placeholder={String(dt.suggested)}
                               onChange={(e) => update((x) => ops.setDayPlan(x, athlete.id, d, { phase: dp?.phase ?? null, gPerKg: e.target.value === '' ? '' : Number(e.target.value) }))} />
+                          </td>
+                          <td className="num hide-sm">
+                            <input className="input-compact" type="number" inputMode="decimal" step="0.1" min="0.1" max="4" aria-label={`Protein g/kg for ${label}`}
+                              disabled={athleteView} value={dp?.proteinGPerKg ?? ''}
+                              onChange={(e) => update((x) => ops.setDayPlan(x, athlete.id, d, { proteinGPerKg: e.target.value === '' ? '' : Number(e.target.value) }))} />
                           </td>
                           <td className="num">{fmt(pr.target)}</td>
                           <td className="num">{fmt(act)}</td>

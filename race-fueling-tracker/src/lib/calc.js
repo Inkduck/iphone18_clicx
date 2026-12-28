@@ -153,15 +153,24 @@ export function isValidMacroGPerKg(v, max) {
   return v !== '' && v != null && Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= max;
 }
 
-/** The macro targets the coach has set for this athlete, with grams for the date (null until a valid weight exists). */
-export function macroTargets(athlete, date) {
+/**
+ * The macro targets the coach has set for this athlete, with grams for the date (null until a valid weight exists).
+ * `dayPlan` is that date's plan, if any: a protein target set for that single day replaces the athlete's profile
+ * protein target for that day (source 'day'; otherwise 'profile'). Nothing is assumed when neither is set.
+ */
+export function macroTargets(athlete, date, dayPlan = null) {
   const weightKg = weightOnDate(athlete, date);
-  return MACRO_TARGETS.filter((m) => isValidMacroGPerKg(athlete?.[m.field], m.max)).map((m) => ({
+  const fields = (m) => {
+    if (m.key === 'protein' && isValidMacroGPerKg(dayPlan?.proteinGPerKg, m.max)) return { value: dayPlan.proteinGPerKg, source: 'day' };
+    return isValidMacroGPerKg(athlete?.[m.field], m.max) ? { value: athlete[m.field], source: 'profile' } : null;
+  };
+  return MACRO_TARGETS.map((m) => ({ m, f: fields(m) })).filter((x) => x.f).map(({ m, f }) => ({
     key: m.key,
     label: m.label,
-    gPerKg: Number(athlete[m.field]),
+    gPerKg: Number(f.value),
+    source: f.source,
     weightValid: isValidWeight(weightKg),
-    targetG: isValidWeight(weightKg) ? Math.round(Number(athlete[m.field]) * Number(weightKg)) : null,
+    targetG: isValidWeight(weightKg) ? Math.round(Number(f.value) * Number(weightKg)) : null,
   }));
 }
 
