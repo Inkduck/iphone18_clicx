@@ -7,6 +7,7 @@ import { splitData, assembleData } from '../src/lib/v2model.js';
 import { normalizeData, emptyData } from '../src/lib/storage.js';
 import { seedData } from '../src/lib/seed.js';
 import * as ops from '../src/lib/ops.js';
+import { addSweatTest } from '../src/lib/sweat.js';
 import { createFakeV2 } from './fakeSupabaseV2.js';
 
 const memStore = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
@@ -196,6 +197,24 @@ describe('squad flow end to end (fake Supabase)', () => {
     expect(r.errors).toEqual([]);
     expect(cd.data.diary).toHaveLength(1);
     expect(fake.tables.log_entries.size).toBe(1);
+  });
+
+  it('syncs sweat tests: the athlete writes them, the coach reads them', async () => {
+    const { fake, coach, cd } = await setupSquad();
+    const { a, ad } = await joinAthlete(fake, coach, cd, 'Ann', 'ann@x.co');
+    await ad.sync();
+    ad.data = addSweatTest(ad.data, { athleteId: a.id, date: '2026-10-10', sport: 'Run', weightBeforeKg: 60, weightAfterKg: 59, fluidMl: 300, urineMl: 0, durationMin: 60 });
+    expect(ad.data.sweatTests).toHaveLength(1);
+    const r = await ad.sync();
+    expect(r.errors).toEqual([]);
+    expect(fake.tables.sweat_tests.size).toBe(1);
+    expect(isUUID([...fake.tables.sweat_tests.keys()][0])).toBe(true);
+    await cd.sync();
+    expect(cd.data.sweatTests).toHaveLength(1);
+    expect(cd.data.sweatTests[0]).toEqual(ad.data.sweatTests[0]);
+    cd.data = { ...cd.data, sweatTests: [] }; // read-only for the coach: comes back
+    await cd.sync();
+    expect(cd.data.sweatTests).toHaveLength(1);
   });
 
   it('keeps edits queued while offline and sends them when back online', async () => {
