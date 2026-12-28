@@ -294,3 +294,16 @@ pre { font-family: inherit; margin: 8px 0; }
 .sweat-over { color: var(--warn); }
 .sweat-apply { background: var(--card-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 6px; margin: 10px 0; }
 .sweat-apply h3 { margin: 0; font-size: 0.8rem; color: var(--info-ink); }
+
+/* account: who am I, and what do I choose */
+.who { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 4px 0 12px; background: var(--bg-2); }
+.who-role { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.role-badge { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; background: var(--line); color: var(--ink); white-space: nowrap; }
+.role-admin { background: #7c3aed; color: #fff; }
+.role-coach { background: #0e7490; color: #fff; }
+.role-athlete { background: #15803d; color: #fff; }
+.role-none { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
+.btn .role-badge { margin-left: 6px; }
+.choice-list { display: grid; gap: 8px; margin: 8px 0 12px; }
+.choice { text-align: left; display: grid; gap: 2px; padding: 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); cursor: pointer; font: inherit; }
+.choice-on { border-color: var(--accent); }

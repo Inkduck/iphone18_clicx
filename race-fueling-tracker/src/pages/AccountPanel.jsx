@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-
-const ROLE_LABEL = { admin: 'Admin', coach: 'Coach', athlete: 'Athlete' };
+import { ROLE_ABOUT, ROLE_LABEL, roleBadge, roleLine } from '../lib/roles.js';
 
 const STATE_TEXT = { off: '', idle: 'Ready', pending: 'Changes waiting to sync', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline — changes are queued', error: 'Sync issue' };
 
@@ -87,6 +86,7 @@ function Members({ account, data }) {
 export default function AccountPanel({ account, squad, data, onClose }) {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
+  const [choice, setChoice] = useState(null);
   const [token, setToken] = useState(account.pendingInvite ?? '');
   useEffect(() => { if (account.pendingInvite) setToken(account.pendingInvite); }, [account.pendingInvite]);
   const [busy, setBusy] = useState(false);
@@ -96,6 +96,8 @@ export default function AccountPanel({ account, squad, data, onClose }) {
     try { await fn(); if (okText) setMsg({ ok: true, text: okText }); } catch (err) { setMsg({ ok: false, text: err.message }); } finally { setBusy(false); }
   };
   const { session, member } = account;
+  const badge = roleBadge(session, member);
+  const athleteName = member?.athleteId ? data.athletes.find((a) => a.id === member.athleteId)?.name ?? '' : '';
 
   let body;
   if (!account.configured) {
@@ -112,33 +114,47 @@ export default function AccountPanel({ account, squad, data, onClose }) {
       </form>
     );
   } else if (!member) {
+    const hasInvite = !!account.pendingInvite;
+    const mode = choice ?? (hasInvite ? 'invite' : null);
     body = (
       <>
-        <p className="small">Signed in as <strong>{session.user.email}</strong>. You are not in a squad yet.</p>
-        <section className="sync-box">
-          <h4>I have an invite</h4>
+        <p className="small"><strong>What do you want to do?</strong></p>
+        <div className="choice-list">
+          <button type="button" className={`choice ${mode === 'create' ? 'choice-on' : ''}`} onClick={() => setChoice('create')}>
+            <strong>I am a coach and want to set up a squad</strong>
+            <span className="muted small">You become the squad's admin, then invite your coaches and athletes.</span>
+          </button>
+          <button type="button" className={`choice ${mode === 'invite' ? 'choice-on' : ''}`} onClick={() => setChoice('invite')}>
+            <strong>Someone sent me an invite link or code</strong>
+            <span className="muted small">You join their squad. Your role (athlete or coach) is set by the invite.</span>
+          </button>
+        </div>
+        {mode === 'create' && (
+          <form onSubmit={(e) => { e.preventDefault(); run(() => account.createSquad(squadName(), name), 'Squad created. You are its admin.'); }}>
+            <label className="field"><span className="field-label">Squad name</span><input id="squad-name" maxLength={80} required /></label>
+            <label className="field"><span className="field-label">Your name (optional)</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
+            <button className="btn btn-primary" type="submit" disabled={busy}>Create squad and become admin</button>
+          </form>
+        )}
+        {mode === 'invite' && (
           <form onSubmit={(e) => { e.preventDefault(); run(() => account.acceptInvite(token.trim(), name), 'Joined the squad.'); }}>
-            <label className="field"><span className="field-label">Invite code (from the link you were sent)</span>
+            {hasInvite && <p className="ok small">You opened an invite link, so the code is filled in.</p>}
+            <label className="field"><span className="field-label">Invite code (the end of the link you were sent)</span>
               <input value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} required />
             </label>
             <label className="field"><span className="field-label">Your name (optional)</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
-            <button className="btn btn-primary" type="submit" disabled={busy}>Join with invite</button>
+            <button className="btn btn-primary" type="submit" disabled={busy}>Join squad</button>
+            <p className="muted small">You will see your role here right after joining.</p>
           </form>
-        </section>
-        <section className="sync-box">
-          <h4>Start a new squad (you become its admin)</h4>
-          <form onSubmit={(e) => { e.preventDefault(); run(() => account.createSquad(squadName(), name), 'Squad created.'); }}>
-            <label className="field"><span className="field-label">Squad name</span><input id="squad-name" maxLength={80} required /></label>
-            <button className="btn" type="submit" disabled={busy}>Create squad</button>
-          </form>
-        </section>
+        )}
+        <p className="muted small"><strong>Roles:</strong> {ROLE_ABOUT.admin} {ROLE_ABOUT.coach} {ROLE_ABOUT.athlete}</p>
       </>
     );
   } else {
     const st = squad.status;
     body = (
       <>
-        <p className="small">Signed in as <strong>{session.user.email}</strong> · {ROLE_LABEL[member.role]} of <strong>{member.squadName || 'your squad'}</strong></p>
+        <p className="muted small">{ROLE_ABOUT[member.role]}</p>
         {account.v2Active ? (
           <>
             <p className="small">Showing squad data. {STATE_TEXT[st.state]}{squad.pending > 0 && ` (${squad.pending} waiting)`}{st.at && <span className="muted"> · last synced {st.at.toLocaleTimeString()}</span>}</p>
@@ -172,6 +188,15 @@ export default function AccountPanel({ account, squad, data, onClose }) {
       <div className="modal" role="dialog" aria-modal="true" aria-label="Account" onClick={(e) => e.stopPropagation()}>
         <header className="card-head"><h2>Account</h2><button className="btn btn-ghost" onClick={onClose} aria-label="Close">✕</button></header>
         {account.authError && <p className="field-error">{account.authError}</p>}
+        {session && (
+          <div className="who">
+            <div className="small">Signed in as <strong>{session.user.email}</strong></div>
+            <div className="who-role">
+              <span className={`role-badge role-${badge.kind}`}>{badge.text}</span>
+              <strong>{roleLine(session, member, athleteName)}</strong>
+            </div>
+          </div>
+        )}
         {body}
         {msg && <p className={msg.ok ? 'ok small' : 'field-error'} role="status">{msg.text}</p>}
       </div>
