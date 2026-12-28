@@ -5,6 +5,8 @@ import { uid } from './ids.js';
 import { createRacePlan } from './fueling.js';
 
 export const STORAGE_KEY = 'race-fueling-tracker';
+// Offline cache of the account (schema v2) data. Kept apart from STORAGE_KEY so the team-code data is never touched.
+export const STORAGE_KEY_V2 = 'race-fueling-tracker-v2-cache';
 export const SCHEMA_VERSION = 1;
 
 const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
@@ -167,22 +169,26 @@ export function validateImport(raw) {
   return errors.slice(0, 20);
 }
 
-export function loadData(storage = globalThis.localStorage) {
+export function emptyData() {
+  return normalizeData({ athletes: [], foods: [], preferences: { page: 'dashboard' } });
+}
+
+export function loadData(storage = globalThis.localStorage, key = STORAGE_KEY, fallback = seedData) {
   try {
-    const text = storage?.getItem(STORAGE_KEY);
-    if (!text) return seedData();
+    const text = storage?.getItem(key);
+    if (!text) return fallback();
     const parsed = migrate(JSON.parse(text));
     const data = normalizeData(parsed);
     return data;
   } catch (err) {
     console.error('Could not load saved data; keeping a backup and starting fresh.', err);
-    try { storage?.setItem(`${STORAGE_KEY}-corrupt-backup`, storage.getItem(STORAGE_KEY)); } catch { /* ignore */ }
-    return seedData();
+    try { storage?.setItem(`${key}-corrupt-backup`, storage.getItem(key)); } catch { /* ignore */ }
+    return fallback();
   }
 }
 
-export function saveData(data, storage = globalThis.localStorage) {
-  storage?.setItem(STORAGE_KEY, JSON.stringify(data));
+export function saveData(data, storage = globalThis.localStorage, key = STORAGE_KEY) {
+  storage?.setItem(key, JSON.stringify(data));
 }
 
 export function exportJSON(data) {
