@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs supabase/schema-v2.sql, then schema-v3.sql, with their access tests on a throwaway local PostgreSQL.
+# Runs supabase/schema-v2.sql, then schema-v3.sql and schema-v4.sql, with their access tests on a throwaway local PostgreSQL.
 # Needs the PostgreSQL server binaries (initdb, pg_ctl, psql). No Supabase account required.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -35,4 +35,20 @@ $psql -d rft3b -f "$here/harness.sql" >/dev/null
 $psql -d rft3b -f "$here/../schema-v2.sql" >/dev/null
 $psql -d rft3b -f "$here/../schema-v3.sql" >/dev/null
 $psql -d rft3b -f "$here/rls.test.sql" >/dev/null
-echo "ALL RLS TESTS PASSED (v2, v3 migration + admin role, v2 on top of v3)"
+echo "--- v2-on-v3 tests passed. Now: schema-v4.sql (platform owner, read-only) on top of v2 + v3"
+$psql -d postgres -c "create database rft4" >/dev/null
+$psql -d rft4 -f "$here/harness.sql" >/dev/null
+$psql -d rft4 -f "$here/../schema-v2.sql" >/dev/null
+$psql -d rft4 -f "$here/../schema-v3.sql" >/dev/null
+$psql -d rft4 -f "$here/../schema-v4.sql"
+echo "v4 applied; applying it a second time to prove it is re-runnable"
+$psql -d rft4 -f "$here/../schema-v4.sql"
+$psql -d rft4 -f "$here/rls-v4.test.sql" >/dev/null
+echo "--- platform admin tests passed. Now: the v2 and v3 tests once more with v4 installed (nothing may regress)"
+$psql -d postgres -c "create database rft4b" >/dev/null
+$psql -d rft4b -f "$here/harness.sql" >/dev/null
+$psql -d rft4b -f "$here/../schema-v2.sql" >/dev/null
+$psql -d rft4b -f "$here/../schema-v3.sql" >/dev/null
+$psql -d rft4b -f "$here/../schema-v4.sql" >/dev/null
+$psql -d rft4b -f "$here/rls.test.sql" >/dev/null
+echo "ALL RLS TESTS PASSED (v2, v3 migration + admin role, v2 on top of v3, v4 platform owner)"

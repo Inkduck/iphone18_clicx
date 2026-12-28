@@ -388,3 +388,9 @@ pre { font-family: inherit; margin: 8px 0; }
 .import-skip td { color: var(--muted); }
 .import-counts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .starter-empty { border-color: var(--accent); }
+
+/* ---------- platform owner: read-only view of a squad ---------- */
+.ro-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: contents; }
+.ro-fieldset:disabled { opacity: .92; }
+.banner-view { background: color-mix(in srgb, var(--accent) 14%, var(--card)); border: 1px solid var(--accent); color: var(--ink); }
+.squad-select { max-width: 260px; }

@@ -43,7 +43,9 @@ export function createFakeV2() {
   const sha = (s) => createHash('sha256').update(s).digest('hex');
   const hasUnique = (r) => r.deleted === undefined || typeof r.deleted === 'boolean';
 
-  const visible = (u, t, r) => (t === 'athletes' ? isCoach(u, r.squad_id) || isMe(u, r.id) : t === 'foods' ? isMember(u, r.squad_id) : canRead(u, r.athlete_id));
+  const owners = new Set(); // user ids of platform admins (added by the test, like the SQL Editor statement)
+  const isOwner = (u) => owners.has(u);
+  const visible = (u, t, r) => isOwner(u) || (t === 'athletes' ? isCoach(u, r.squad_id) || isMe(u, r.id) : t === 'foods' ? isMember(u, r.squad_id) : canRead(u, r.athlete_id));
 
   async function fetchImpl(url, init = {}) {
     if (offline) throw new TypeError('Failed to fetch');
@@ -115,8 +117,13 @@ export function createFakeV2() {
         invites.push({ squad: body.p_squad, athlete: null, role: 'coach', hash: sha(token), used: false });
         return res(200, token);
       }
+      if (fn === 'rft_is_platform_admin') return res(200, isOwner(user));
+      if (fn === 'rft_platform_squads') {
+        if (!isOwner(user)) return res(400, { message: 'not allowed' });
+        return res(200, [...squads.values()].map((s) => ({ out_squad_id: s.id, out_name: s.name, out_member_count: members.filter((m) => m.squad === s.id).length, out_athlete_count: [...tables.athletes.values()].filter((a) => a.squad_id === s.id && !a.deleted).length })));
+      }
       if (fn === 'rft_list_members') {
-        if (!isCoach(user, body.p_squad)) return res(400, { message: 'not allowed' });
+        if (!isCoach(user, body.p_squad) && !isOwner(user)) return res(400, { message: 'not allowed' });
         return res(200, members.filter((m) => m.squad === body.p_squad).map((m) => ({ out_user_id: m.user, out_role: m.role, out_athlete_id: m.athlete, out_display_name: m.display_name, out_email: [...users].find(([, id]) => id === m.user)?.[0] ?? null })));
       }
       if (fn === 'rft_set_member_role') {
@@ -158,7 +165,8 @@ export function createFakeV2() {
     if (!tables[t]) return res(404, { message: 'no such table' });
     if ((init.method ?? 'GET') === 'GET') {
       const sq = u.searchParams.get('squad_id')?.replace('eq.', '');
-      const rows = [...tables[t].values()].filter((r) => visible(user, t, r) && (!sq || r.squad_id === sq));
+      const ath = (u.searchParams.get('athlete_id') ?? '').replace(/^in\.\(|\)$/g, '').split(',').filter(Boolean);
+      const rows = [...tables[t].values()].filter((r) => visible(user, t, r) && (!sq || r.squad_id === sq) && (!ath.length || ath.includes(r.athlete_id)));
       const off = Number(u.searchParams.get('offset') ?? 0); const lim = Number(u.searchParams.get('limit') ?? 1000);
       return res(200, structuredClone(rows.slice(off, off + lim)));
     }
@@ -186,6 +194,8 @@ export function createFakeV2() {
     confirmHash(email) { accounts.get(email).confirmed = true; return fake.magicHash(email).replace('type=magiclink', 'type=signup'); },
     resetHash(email) { return fake.magicHash(email).replace('type=magiclink', 'type=recovery'); },
     setOffline: (v) => { offline = v; },
+    /** Make this user a platform admin (in real life: one SQL statement run by the owner). */
+    makeOwner(email) { owners.add(users.get(email.toLowerCase())); },
     setTokenTtl: (s) => { tokenTtl = s; },
     /** What the browser sees after clicking the emailed link. */
     magicHash(email) {

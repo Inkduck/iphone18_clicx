@@ -8,6 +8,7 @@ import { STORAGE_KEY_V2 } from './lib/storage.js';
 const MEMBER_KEY = 'race-fueling-tracker-member';
 const MODE_KEY = 'race-fueling-tracker-mode';
 const INVITE_KEY = 'race-fueling-tracker-pending-invite';
+const VIEW_KEY = 'race-fueling-tracker-view-squad';
 const ls = () => globalThis.localStorage;
 const getJSON = (k) => { try { return JSON.parse(ls()?.getItem(k) ?? 'null'); } catch { return null; } };
 
@@ -35,8 +36,12 @@ export function useAccount() {
   const [session, setSession] = useState(() => auth?.getSession() ?? null);
   const [authError, setAuthError] = useState('');
   const [recovery, setRecovery] = useState(false);
-  const [member, setMember] = useState(() => { const m = getJSON(MEMBER_KEY); return m?.userId === auth?.getSession()?.user.id ? m : null; });
-  const [v2Active, setV2ActiveState] = useState(() => ls()?.getItem(MODE_KEY) === 'v2' && !!member);
+  const [ownMember, setMember] = useState(() => { const m = getJSON(MEMBER_KEY); return m?.userId === auth?.getSession()?.user.id ? m : null; });
+  const [v2Own, setV2ActiveState] = useState(() => ls()?.getItem(MODE_KEY) === 'v2' && !!ownMember);
+  // Platform owner: may look at any squad, read only. Always re-checked on the server (RLS), never trusted from here.
+  const [platform, setPlatform] = useState(false);
+  const [squads, setSquads] = useState([]);
+  const [viewId, setViewId] = useState(() => ls()?.getItem(VIEW_KEY) || '');
   const [pendingInvite, setPendingInvite] = useState(null);
   const started = useRef(false);
 
@@ -71,19 +76,47 @@ export function useAccount() {
 
   useEffect(() => { if (session && api) refreshMembership().catch(() => {}); }, [session?.user.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const loadSquads = useCallback(async () => {
+    const list = await api.platformSquads();
+    setSquads(list);
+    return list;
+  }, [api]);
+  useEffect(() => {
+    let live = true;
+    setPlatform(false); setSquads([]);
+    if (!session || !api) return undefined;
+    api.isPlatformAdmin().then(async (yes) => {
+      if (!live) return;
+      setPlatform(yes);
+      if (yes) { try { const list = await loadSquads(); if (live) setViewId((cur) => (cur && !list.some((s) => s.squadId === cur) ? '' : cur)); } catch { /* list stays empty */ } }
+      else { try { ls()?.removeItem(VIEW_KEY); } catch { /* ignore */ } setViewId(''); }
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [session?.user.id, api, loadSquads]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const viewSquad = useCallback((id) => {
+    try { if (id) ls()?.setItem(VIEW_KEY, id); else ls()?.removeItem(VIEW_KEY); } catch { /* ignore */ }
+    setViewId(id || '');
+  }, []);
+  // The owner without a squad of their own lands in the first squad; with one, they start in their own.
+  useEffect(() => { if (platform && !ownMember && !viewId && squads.length) viewSquad(squads[0].squadId); }, [platform, ownMember, viewId, squads, viewSquad]);
+  const viewing = platform && viewId && session ? { squadId: viewId, squadName: squads.find((s) => s.squadId === viewId)?.name ?? '' } : null;
+  const member = viewing ? { userId: session.user.id, squadId: viewing.squadId, squadName: viewing.squadName, role: 'viewer', athleteId: null, displayName: '' } : ownMember;
+  const v2Active = viewing ? true : v2Own;
+
   const wipeLocal = () => {
     for (const k of [MEMBER_KEY, MODE_KEY, V2_STATE_KEY, STORAGE_KEY_V2]) { try { ls()?.removeItem(k); } catch { /* ignore */ } }
   };
 
   return {
-    configured, session, member, v2Active, setV2Active, authError, pendingInvite, api, auth, recovery,
+    configured, session, member, ownMember, viewing, platform, squads, viewSquad, loadSquads, v2Active, setV2Active, authError, pendingInvite, api, auth, recovery,
     // Passwords only pass through these calls; nothing here keeps them.
     signInWithPassword: (email, password) => auth.signIn(email, password),
     signUp: (email, password) => auth.signUp(email, password, `${window.location.origin}${window.location.pathname}`),
     sendReset: (email) => auth.sendPasswordReset(email, `${window.location.origin}${window.location.pathname}`),
     async setNewPassword(password) { await auth.updatePassword(password); setRecovery(false); },
     sendLink: (email) => auth.sendMagicLink(email, `${window.location.origin}${window.location.pathname}`),
-    async signOut() { setV2ActiveState(false); wipeLocal(); setMember(null); await auth.signOut(); },
+    async signOut() { setV2ActiveState(false); wipeLocal(); setMember(null); setViewId(''); try { ls()?.removeItem(VIEW_KEY); } catch { /* ignore */ } await auth.signOut(); },
     async createSquad(name, displayName) { await api.createSquad(name, displayName); return refreshMembership(); },
     async acceptInvite(token, displayName) {
       await api.acceptInvite(token, displayName);

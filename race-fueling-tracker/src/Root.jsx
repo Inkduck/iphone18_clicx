@@ -25,5 +25,5 @@ export default function Root() {
   }
   // Signing out always returns to the welcome page, even from this-device-only mode.
   const wrapped = { ...account, signOut: async () => { setLocal(false); await account.signOut(); } };
-  return <App key={account.v2Active ? 'v2' : 'legacy'} account={wrapped} />;
+  return <App key={account.viewing ? `view:${account.viewing.squadId}` : account.v2Active ? 'v2' : 'legacy'} account={wrapped} />;
 }
