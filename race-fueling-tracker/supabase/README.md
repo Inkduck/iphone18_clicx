@@ -4,6 +4,7 @@
 |---|---|
 | `schema.sql` | **Live today.** Team-code sync (one shared JSON blob per team code). |
 | `schema-v2.sql` | **Next version.** Accounts, coach/athlete roles and per-athlete privacy enforced by Row Level Security. Independent of `schema.sql`; safe to run alongside it. Re-runnable. |
+| `schema-v3.sql` | **Admin role.** Run after v2. Adds `admin` (squad creator; manages coaches, members and the squad), coach invite links and member management. Existing squad creators become admins. Re-runnable. |
 | `tests/` | Access-control tests for `schema-v2.sql`. |
 
 ## Who can do what (schema v2)
