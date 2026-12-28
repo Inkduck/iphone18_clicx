@@ -358,3 +358,24 @@ pre { font-family: inherit; margin: 8px 0; }
 @media (min-width: 860px) {
   .page-dash-top { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; }
 }
+
+/* ---------- Welcome / signed-out screens ---------- */
+.welcome { min-height: 100vh; display: flex; justify-content: center; padding: 20px 16px 32px; }
+.welcome-inner { width: 100%; max-width: 440px; display: grid; gap: 12px; align-content: start; }
+.welcome-brand { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.welcome-mark { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 1.4rem; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.welcome-title { font-size: 1.55rem; line-height: 1.25; margin: 10px 2px 0; }
+.welcome-sub { color: var(--muted); margin: 0 2px; }
+.welcome-who { margin: 8px 2px 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.role-none { background: var(--card-2); color: var(--muted); border: 1px solid var(--line); }
+.welcome-points { display: grid; gap: 14px; border-radius: 20px; }
+.welcome-point { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
+.welcome-point > div { display: flex; flex-direction: column; min-width: 0; }
+.welcome-ico { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 1.15rem; background: var(--card-2); }
+.welcome-ico.tone-carb { background: color-mix(in srgb, var(--c-carb) 16%, transparent); }
+.welcome-ico.tone-fluid { background: color-mix(in srgb, var(--c-fluid) 16%, transparent); }
+.welcome-ico.tone-race { background: color-mix(in srgb, var(--c-race) 16%, transparent); }
+.welcome .card { border-radius: 20px; }
+.welcome-cta { width: 100%; padding: 12px; border-radius: 14px; margin-top: 4px; }
+.link-quiet { color: var(--muted); }
+.welcome .field { margin-bottom: 8px; }
