@@ -90,6 +90,7 @@ export function deleteAthlete(data, id) {
     hydrationTargets,
     diary: data.diary.filter((e) => e.athleteId !== id),
     hydration: data.hydration.filter((h) => h.athleteId !== id),
+    sweatTests: (data.sweatTests ?? []).filter((t) => t.athleteId !== id),
     preferences: {
       ...data.preferences,
       selectedAthleteId: data.preferences.selectedAthleteId === id ? athletes[0]?.id ?? null : data.preferences.selectedAthleteId,

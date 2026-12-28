@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { HydrationSweat } from '../components/SweatSuggestion.jsx';
 import { Card, Field, Stat, TargetSummary, Badge, Progress, fmt } from '../components/ui.jsx';
 import FoodPicker, { MEALS } from '../components/FoodPicker.jsx';
 import { dayTarget, entriesFor, hydrationFor, sumEntries, progress, phaseLabel } from '../lib/calc.js';
@@ -51,7 +52,7 @@ function EntryRow({ e, update }) {
   );
 }
 
-function Hydration({ data, update, athlete, date }) {
+function Hydration({ data, update, athlete, date, go }) {
   const logs = hydrationFor(data, athlete.id, date).sort((a, b) => a.time.localeCompare(b.time));
   const target = data.hydrationTargets[athlete.id] ?? { fluidMl: '', sodiumMg: '', note: '' };
   const foodTotals = sumEntries(entriesFor(data, athlete.id, date));
@@ -75,6 +76,7 @@ function Hydration({ data, update, athlete, date }) {
   return (
     <Card title="Hydration (optional)">
       <p className="muted small">No universal fluid or sodium target is applied. Enter your own strategy (e.g. from a coach or sweat test) if you want to track against it.</p>
+      <HydrationSweat data={data} update={update} athlete={athlete} go={go} />
       <div className="form-grid">
         <Field label="Your fluid target (ml/day)" hint="User-entered"><input type="number" inputMode="numeric" value={target.fluidMl} onChange={setT('fluidMl')} /></Field>
         <Field label="Your sodium target (mg/day)" hint="User-entered"><input type="number" inputMode="numeric" value={target.sodiumMg} onChange={setT('sodiumMg')} /></Field>
@@ -115,7 +117,7 @@ function Hydration({ data, update, athlete, date }) {
   );
 }
 
-export default function FoodDiary({ data, update, athlete, today, diaryDate: date, setDiaryDate }) {
+export default function FoodDiary({ data, update, athlete, today, go, diaryDate: date, setDiaryDate }) {
   const entries = entriesFor(data, athlete.id, date);
   const totals = sumEntries(entries);
   const t = dayTarget(data, athlete, date);
@@ -195,7 +197,7 @@ export default function FoodDiary({ data, update, athlete, today, diaryDate: dat
         <button className="btn" onClick={doCopy}>Copy to {formatDate(date)}</button>
       </Card>
 
-      <Hydration data={data} update={update} athlete={athlete} date={date} />
+      <Hydration data={data} update={update} athlete={athlete} date={date} go={go} />
     </div>
   );
 }

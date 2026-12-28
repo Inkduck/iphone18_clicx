@@ -7,6 +7,7 @@ import {
 } from '../lib/fueling.js';
 import { clockPlus, formatDate, formatDuration, parseDuration } from '../lib/dates.js';
 import { uid } from '../lib/ids.js';
+import { RaceDaySweat } from '../components/SweatSuggestion.jsx';
 
 const STATUS_LABEL = { planned: 'Planned', consumed: 'Consumed', skipped: 'Skipped', replaced: 'Replaced' };
 const n = (v) => (v === '' ? '' : Number(v));
@@ -88,7 +89,7 @@ function EventRow({ ev, plan, startTime, cum, onChange, onDelete }) {
   );
 }
 
-export default function RaceDay({ data, update, athlete, today }) {
+export default function RaceDay({ data, update, athlete, today, go }) {
   const plan = data.racePlans[athlete.id];
   const [newAt, setNewAt] = useState('');
   const [addErr, setAddErr] = useState('');
@@ -210,6 +211,10 @@ export default function RaceDay({ data, update, athlete, today }) {
           <button className="btn btn-primary" onClick={regenerate}>Generate timeline</button>
           <button className="btn" onClick={rebuild}>Rebuild from profile</button>
         </div>
+      </Card>
+
+      <Card title="Fluid plan (from sweat test)">
+        <RaceDaySweat data={data} update={update} athlete={athlete} plan={plan} hours={m.hours} plannedFluidMl={plan.events.filter((e) => e.status !== 'skipped').reduce((a, e) => a + (Number(e.fluidMl) || 0) * (Number(e.servings) || 0), 0)} go={go} />
       </Card>
 
       <Card title="Planned vs actual">

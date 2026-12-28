@@ -3,6 +3,7 @@ import { seedData } from './seed.js';
 import { isValidISODate } from './dates.js';
 import { uid } from './ids.js';
 import { createRacePlan } from './fueling.js';
+import { normalizeSweatTests } from './sweat.js';
 
 export const STORAGE_KEY = 'race-fueling-tracker';
 export const SCHEMA_VERSION = 1;
@@ -125,6 +126,7 @@ export function normalizeData(raw) {
     dayPlans,
     racePlans,
     hydrationTargets,
+    sweatTests: normalizeSweatTests(raw.sweatTests, ids),
     preferences: {
       selectedAthleteId: ids.has(prefs.selectedAthleteId) ? prefs.selectedAthleteId : athletes[0]?.id ?? null,
       page: str(prefs.page, 'dashboard'),
