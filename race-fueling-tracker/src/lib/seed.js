@@ -29,6 +29,8 @@ export function seedAthletes(today = todayISO()) {
     sex: 'Female',
     elevationGainM: '',
     notes: '',
+    proteinGPerKg: '',
+    fatGPerKg: '',
     ...o,
     weightHistory: [{ date: '2000-01-01', kg: o.weightKg }],
   });

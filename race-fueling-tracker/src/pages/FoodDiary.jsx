@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { HydrationSweat } from '../components/SweatSuggestion.jsx';
 import { Card, Field, Stat, TargetSummary, Badge, Progress, fmt } from '../components/ui.jsx';
 import FoodPicker, { MEALS } from '../components/FoodPicker.jsx';
+import MacroTargets from '../components/MacroTargets.jsx';
 import { dayTarget, entriesFor, hydrationFor, sumEntries, progress, phaseLabel } from '../lib/calc.js';
 import { addDays, formatDate } from '../lib/dates.js';
 import * as ops from '../lib/ops.js';
@@ -157,6 +158,7 @@ export default function FoodDiary({ data, update, athlete, today, go, diaryDate:
       <Card title={`${athlete.name} — daily summary`}>
         <p className="muted small">{phaseLabel(t.phase)} · {fmt(t.gPerKg, 1)} g/kg/day <Badge tone={t.source === 'custom' ? 'accent' : 'muted'}>{t.source}</Badge></p>
         <TargetSummary {...p} invalidReason={!t.weightValid ? 'No carbohydrate target: body weight is missing or invalid.' : null} />
+        <MacroTargets data={data} athlete={athlete} date={date} />
         <div className="stat-grid stat-grid-6">
           <Stat label="Protein" value={fmt(totals.protein)} unit="g" />
           <Stat label="Fat" value={fmt(totals.fat)} unit="g" />

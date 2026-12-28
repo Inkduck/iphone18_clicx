@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Card, Field, Badge, fmt } from '../components/ui.jsx';
 import * as ops from '../lib/ops.js';
 import { RACE_TYPES, raceTypeLabel, isTriathlon } from '../lib/fueling.js';
-import { isValidWeight, isValidGPerKg, dailyCarbTarget } from '../lib/calc.js';
+import { isValidWeight, isValidGPerKg, isValidMacroGPerKg, macroTargets, dailyCarbTarget } from '../lib/calc.js';
 import { parseDuration, parseClock, isValidISODate, formatDate } from '../lib/dates.js';
 import { daysUntilLabel } from './Dashboard.jsx';
 
@@ -18,11 +18,13 @@ function validate(f) {
   if (f.raceStartTime && parseClock(f.raceStartTime) == null) e.raceStartTime = 'Use HH:MM.';
   if (f.expectedFinish && parseDuration(f.expectedFinish) == null) e.expectedFinish = 'Use H:MM, e.g. 2:05.';
   if (!isValidGPerKg(f.dailyCarbGPerKg)) e.dailyCarbGPerKg = 'Enter 0–20 g/kg/day.';
+  if (f.proteinGPerKg !== '' && !isValidMacroGPerKg(f.proteinGPerKg, 4)) e.proteinGPerKg = 'Enter 0.1–4 g/kg/day, or leave empty.';
+  if (f.fatGPerKg !== '' && !isValidMacroGPerKg(f.fatGPerKg, 3)) e.fatGPerKg = 'Enter 0.1–3 g/kg/day, or leave empty.';
   if (!(Number(f.raceCarbGPerHour) >= 0 && Number(f.raceCarbGPerHour) <= 150) || f.raceCarbGPerHour === '') e.raceCarbGPerHour = 'Enter 0–150 g/h.';
   return e;
 }
 
-function AthleteForm({ initial, onSave, onCancel }) {
+function AthleteForm({ initial, onSave, onCancel, locked = false }) {
   const [f, setF] = useState(initial);
   const [errors, setErrors] = useState({});
   const set = (k) => (ev) => setF((x) => ({ ...x, [k]: ev.target.value }));
@@ -35,12 +37,15 @@ function AthleteForm({ initial, onSave, onCancel }) {
     const e = validate(f);
     setErrors(e);
     if (Object.keys(e).length) return;
-    const numeric = ['age', 'heightCm', 'weightKg', 'raceDistanceKm', 'elevationGainM', 'dailyCarbGPerKg', 'raceCarbGPerHour'];
+    const numeric = ['age', 'heightCm', 'weightKg', 'raceDistanceKm', 'elevationGainM', 'dailyCarbGPerKg', 'proteinGPerKg', 'fatGPerKg', 'raceCarbGPerHour'];
     const out = { ...f, name: f.name.trim() };
     for (const k of numeric) out[k] = f[k] === '' ? '' : Number(f[k]);
     onSave(out);
   };
   const preview = dailyCarbTarget(f.weightKg, f.dailyCarbGPerKg);
+  const grams = (perKg, max) => (isValidMacroGPerKg(perKg, max) && isValidWeight(f.weightKg) ? Math.round(Number(perKg) * Number(f.weightKg)) : null);
+  const proteinPreview = grams(f.proteinGPerKg, 4);
+  const fatPreview = grams(f.fatGPerKg, 3);
 
   return (
     <form className="form" onSubmit={submit} noValidate>
@@ -71,6 +76,14 @@ function AthleteForm({ initial, onSave, onCancel }) {
           hint={preview != null ? `= ${fmt(preview)} g/day on normal days` : 'Baseline for normal training days.'}>
           <input type="number" inputMode="decimal" step="0.5" value={f.dailyCarbGPerKg} onChange={set('dailyCarbGPerKg')} />
         </Field>
+        <Field label="Protein target (g/kg/day) · set by coach" error={errors.proteinGPerKg}
+          hint={locked ? 'Set by your coach.' : proteinPreview != null ? `= ${fmt(proteinPreview)} g/day. Optional: leave empty for no target.` : 'Optional: leave empty for no target.'}>
+          <input type="number" inputMode="decimal" step="0.1" min="0" value={f.proteinGPerKg} onChange={set('proteinGPerKg')} disabled={locked} />
+        </Field>
+        <Field label="Fat target (g/kg/day) · set by coach" error={errors.fatGPerKg}
+          hint={locked ? 'Set by your coach.' : fatPreview != null ? `= ${fmt(fatPreview)} g/day. Optional: leave empty for no target.` : 'Optional: leave empty for no target.'}>
+          <input type="number" inputMode="decimal" step="0.1" min="0" value={f.fatGPerKg} onChange={set('fatGPerKg')} disabled={locked} />
+        </Field>
         <Field label="Race-day carbs (g/hour)" error={errors.raceCarbGPerHour} hint="Use what the athlete has practised in training.">
           <input type="number" inputMode="numeric" step="5" value={f.raceCarbGPerHour} onChange={set('raceCarbGPerHour')} />
         </Field>
@@ -86,7 +99,8 @@ function AthleteForm({ initial, onSave, onCancel }) {
   );
 }
 
-export default function Athletes({ data, update, today, selectAthlete, athlete: selected }) {
+export default function Athletes({ data, update, today, selectAthlete, athlete: selected, role = null }) {
+  const locked = role === 'athlete'; // in account mode athletes see the coach's targets but cannot change them
   const [editing, setEditing] = useState(null); // athlete id | 'new' | null
 
   const save = (fields) => {
@@ -121,7 +135,7 @@ export default function Athletes({ data, update, today, selectAthlete, athlete: 
         {data.athletes.map((a) => (
           <Card key={a.id} className={a.id === selected?.id ? 'card-selected' : ''}>
             {editing === a.id ? (
-              <AthleteForm initial={toForm(a)} onSave={save} onCancel={() => setEditing(null)} />
+              <AthleteForm initial={toForm(a)} onSave={save} onCancel={() => setEditing(null)} locked={locked} />
             ) : (
               <>
                 <div className="athlete-card-head">
@@ -138,6 +152,9 @@ export default function Athletes({ data, update, today, selectAthlete, athlete: 
                   <dt>Body</dt><dd>{[a.sex, a.age && `${a.age} y`, a.heightCm && `${a.heightCm} cm`].filter(Boolean).join(' · ') || '—'}</dd>
                   <dt>Weight</dt><dd>{isValidWeight(a.weightKg) ? `${fmt(a.weightKg, 1)} kg` : <span className="warn-inline">missing</span>}</dd>
                   <dt>Daily carbs</dt><dd>{fmt(a.dailyCarbGPerKg, 1)} g/kg → {fmt(dailyCarbTarget(a.weightKg, a.dailyCarbGPerKg))} g/day</dd>
+                  {macroTargets(a, today).map((m) => (
+                    <React.Fragment key={m.key}><dt>{m.label} target</dt><dd>{fmt(m.gPerKg, 1)} g/kg{m.targetG != null && ` → ${fmt(m.targetG)} g/day`} <span className="muted">(set by coach)</span></dd></React.Fragment>
+                  ))}
                   <dt>Race carbs</dt><dd>{fmt(a.raceCarbGPerHour)} g/h {isTriathlon(a.raceType) && <span className="muted">(bike + run)</span>}</dd>
                 </dl>
                 {a.notes && <p className="notes">{a.notes}</p>}

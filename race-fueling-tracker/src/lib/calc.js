@@ -142,6 +142,29 @@ export function dayTarget(data, athlete, date) {
   };
 }
 
+// Optional protein / fat targets. The coach sets them per athlete (g per kg body weight per day);
+// there is no default, so nothing is shown or computed until a coach fills them in.
+export const MACRO_TARGETS = [
+  { key: 'protein', field: 'proteinGPerKg', label: 'Protein', max: 4 },
+  { key: 'fat', field: 'fatGPerKg', label: 'Fat', max: 3 },
+];
+
+export function isValidMacroGPerKg(v, max) {
+  return v !== '' && v != null && Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= max;
+}
+
+/** The macro targets the coach has set for this athlete, with grams for the date (null until a valid weight exists). */
+export function macroTargets(athlete, date) {
+  const weightKg = weightOnDate(athlete, date);
+  return MACRO_TARGETS.filter((m) => isValidMacroGPerKg(athlete?.[m.field], m.max)).map((m) => ({
+    key: m.key,
+    label: m.label,
+    gPerKg: Number(athlete[m.field]),
+    weightValid: isValidWeight(weightKg),
+    targetG: isValidWeight(weightKg) ? Math.round(Number(athlete[m.field]) * Number(weightKg)) : null,
+  }));
+}
+
 export const NUTRIENTS = ['carbs', 'protein', 'fat', 'kcal', 'sodiumMg', 'fluidMl'];
 
 const round1 = (n) => Math.round(n * 10) / 10;

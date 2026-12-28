@@ -38,6 +38,8 @@ function normAthlete(a) {
     expectedFinish: str(a.expectedFinish),
     elevationGainM: num(a.elevationGainM),
     dailyCarbGPerKg: num(a.dailyCarbGPerKg, 5),
+    proteinGPerKg: num(a.proteinGPerKg), // optional, set by the coach; '' = no target
+    fatGPerKg: num(a.fatGPerKg),
     raceCarbGPerHour: num(a.raceCarbGPerHour, 60),
     notes: str(a.notes),
   };

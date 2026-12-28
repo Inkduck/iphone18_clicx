@@ -10,7 +10,7 @@ export function blankAthlete() {
   return {
     name: '', sex: '', age: '', heightCm: '', weightKg: '', sport: 'Road running',
     raceType: 'half_marathon', raceDistanceKm: 21.1, raceDate: '', raceStartTime: '07:00',
-    expectedFinish: '', elevationGainM: '', dailyCarbGPerKg: 5, raceCarbGPerHour: 60, notes: '',
+    expectedFinish: '', elevationGainM: '', dailyCarbGPerKg: 5, proteinGPerKg: '', fatGPerKg: '', raceCarbGPerHour: 60, notes: '',
   };
 }
 

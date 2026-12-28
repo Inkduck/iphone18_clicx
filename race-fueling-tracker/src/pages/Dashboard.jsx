@@ -1,4 +1,5 @@
 import React from 'react';
+import MacroTargets from '../components/MacroTargets.jsx';
 import { Card, Stat, TargetSummary, Progress, Badge, fmt } from '../components/ui.jsx';
 import { dayTarget, entriesFor, sumEntries, progress, phaseLabel } from '../lib/calc.js';
 import { daysBetween, formatDate, isValidISODate } from '../lib/dates.js';
@@ -54,6 +55,7 @@ export default function Dashboard({ data, athlete, today, go, selectAthlete, set
           {' '}<Badge tone={sel.t.source === 'custom' ? 'accent' : 'muted'}>{sel.t.source === 'custom' ? 'custom' : 'suggested'}</Badge>
         </p>
         <TargetSummary {...sel} invalidReason={!sel.t.weightValid ? 'Body weight is missing or invalid — add it in Athletes to calculate a target.' : null} />
+        <MacroTargets data={data} athlete={athlete} date={today} />
       </Card>
 
       <Card title="Upcoming races">
