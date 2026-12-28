@@ -307,3 +307,7 @@ pre { font-family: inherit; margin: 8px 0; }
 .choice-list { display: grid; gap: 8px; margin: 8px 0 12px; }
 .choice { text-align: left; display: grid; gap: 2px; padding: 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); cursor: pointer; font: inherit; }
 .choice-on { border-color: var(--accent); }
+
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--card-2); margin: 4px 0 12px; }
+.seg-btn { flex: 1; border: 0; border-radius: 9px; padding: 8px 10px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.seg-on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }

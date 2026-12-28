@@ -40,7 +40,27 @@ export function parseAuthHash(hash, nowS = Date.now() / 1000) {
     access_token: p.get('access_token'), refresh_token: p.get('refresh_token'),
     expires_at: p.get('expires_at'), expires_in: p.get('expires_in'),
   }, nowS);
-  return session ? { session } : { error: 'Sign-in link was incomplete. Request a new one.' };
+  return session ? { session, recovery: p.get('type') === 'recovery' } : { error: 'Sign-in link was incomplete. Request a new one.' };
+}
+
+export const MIN_PASSWORD = 8; // Supabase's own minimum is 6; we ask for a bit more
+
+export function validatePassword(password) {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
+    throw new SyncError('rejected', `Password must be at least ${MIN_PASSWORD} characters.`);
+  }
+}
+
+/** Plain-words version of what Supabase Auth answered. */
+export function friendlyAuthError(err) {
+  const m = String(err?.message ?? '');
+  const c = err?.code ?? '';
+  if (c === 'invalid_credentials' || /invalid login credentials/i.test(m)) return 'Wrong email or password.';
+  if (c === 'email_not_confirmed' || /email not confirmed/i.test(m)) return 'Please confirm your email first: open the link we sent you, then sign in.';
+  if (c === 'user_already_exists' || /already registered/i.test(m)) return 'This email already has an account. Use Sign in, or Forgot password.';
+  if (err?.kind === 'ratelimit' || c === 'over_email_send_rate_limit' || /rate limit/i.test(m)) return 'Too many emails were sent. Wait a few minutes, or sign in with your password (no email needed).';
+  if (err?.kind === 'offline') return 'No connection. Check your internet and try again.';
+  return m || 'Something went wrong. Try again.';
 }
 
 export const isPlausibleEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e ?? '').trim());
@@ -78,8 +98,10 @@ export function createAuth({ url, key, storage = globalThis.localStorage, fetchI
     try { json = await res.json(); } catch { /* empty body */ }
     if (!res.ok) {
       const msg = json?.msg || json?.message || json?.error_description || `${res.status}`;
-      const kind = res.status === 429 ? 'ratelimit' : res.status >= 500 ? 'server' : 'auth';
-      throw new SyncError(kind, msg);
+      const kind = res.status === 429 || json?.error_code === 'over_email_send_rate_limit' ? 'ratelimit' : res.status >= 500 ? 'server' : 'auth';
+      const err = new SyncError(kind, msg);
+      err.code = json?.error_code ?? json?.error ?? ''; // GoTrue's machine-readable reason
+      throw err;
     }
     return json;
   };
@@ -94,6 +116,45 @@ export function createAuth({ url, key, storage = globalThis.localStorage, fetchI
       if (!isPlausibleEmail(e)) throw new SyncError('rejected', 'Enter a valid email address.');
       const q = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : '';
       await request(`/otp${q}`, { body: { email: e, create_user: true } });
+    },
+
+    /** Create an account. Resolves { session } when Supabase signs the person in at once (Confirm email off),
+     *  or { needsConfirmation: true } when a confirmation email was sent (Confirm email on). */
+    async signUp(email, password, redirectTo) {
+      const e = String(email ?? '').trim().toLowerCase();
+      if (!isPlausibleEmail(e)) throw new SyncError('rejected', 'Enter a valid email address.');
+      validatePassword(password);
+      const q = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : '';
+      const j = await request(`/signup${q}`, { body: { email: e, password } });
+      const s = j?.access_token ? sessionFrom(j, now()) : null;
+      if (s) { store(s); return { session: s }; }
+      return { needsConfirmation: true };
+    },
+
+    async signIn(email, password) {
+      const e = String(email ?? '').trim().toLowerCase();
+      if (!isPlausibleEmail(e)) throw new SyncError('rejected', 'Enter a valid email address.');
+      if (!password) throw new SyncError('rejected', 'Enter your password.');
+      const j = await request('/token?grant_type=password', { body: { email: e, password } });
+      const s = sessionFrom(j, now());
+      if (!s) throw new SyncError('auth', 'Could not sign in. Try again.');
+      store(s);
+      return s;
+    },
+
+    /** Email a password-reset link. Only called when the person asks for it. */
+    async sendPasswordReset(email, redirectTo) {
+      const e = String(email ?? '').trim().toLowerCase();
+      if (!isPlausibleEmail(e)) throw new SyncError('rejected', 'Enter a valid email address.');
+      const q = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : '';
+      await request(`/recover${q}`, { body: { email: e } });
+    },
+
+    /** Set a new password for the signed-in person (after a reset link, or from Account). */
+    async updatePassword(password) {
+      validatePassword(password);
+      const token = await this.accessToken();
+      await request('/user', { method: 'PUT', body: { password }, token });
     },
 
     /** Take a session from the URL fragment after the magic link redirect. */
