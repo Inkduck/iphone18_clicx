@@ -3,6 +3,8 @@ import { HydrationSweat } from '../components/SweatSuggestion.jsx';
 import { Card, Field, Stat, TargetSummary, Badge, Progress, fmt } from '../components/ui.jsx';
 import FoodPicker, { MEALS } from '../components/FoodPicker.jsx';
 import MacroTargets from '../components/MacroTargets.jsx';
+import { MacroSplit } from '../components/Ring.jsx';
+import { macroSplit } from '../lib/dashboard.js';
 import { dayTarget, entriesFor, hydrationFor, sumEntries, progress, phaseLabel } from '../lib/calc.js';
 import { addDays, formatDate } from '../lib/dates.js';
 import * as ops from '../lib/ops.js';
@@ -167,6 +169,7 @@ export default function FoodDiary({ data, update, athlete, today, go, diaryDate:
           <Stat label="Sodium (food)" value={fmt(totals.sodiumMg)} unit="mg" />
           <Stat label="Entries" value={entries.length} />
         </div>
+        <MacroSplit split={macroSplit(totals)} kcal={totals.kcal} />
       </Card>
 
       <Card title="Add food" actions={<button className="btn btn-small" onClick={() => setShowPicker((s) => !s)}>{showPicker ? 'Hide' : 'Show'}</button>}>

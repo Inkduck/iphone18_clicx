@@ -4,6 +4,8 @@ import { Card, Stat, TargetSummary, Progress, Badge, fmt } from '../components/u
 import { dayTarget, entriesFor, sumEntries, progress, phaseLabel } from '../lib/calc.js';
 import { daysBetween, formatDate, isValidISODate } from '../lib/dates.js';
 import { raceTypeLabel } from '../lib/fueling.js';
+import { dayOverview, insight, ringPct } from '../lib/dashboard.js';
+import { Ring, MacroSplit } from '../components/Ring.jsx';
 
 export function daysUntilLabel(raceDate, today) {
   if (!isValidISODate(raceDate)) return 'No race date';
@@ -21,7 +23,8 @@ export function athleteToday(data, athlete, date) {
 }
 
 export default function Dashboard({ data, athlete, today, go, selectAthlete, setDiaryDate }) {
-  const sel = athleteToday(data, athlete, today);
+  const ov = dayOverview(data, athlete, today);
+  const tip = insight(ov, today);
   const races = [...data.athletes]
     .filter((a) => isValidISODate(a.raceDate))
     .sort((a, b) => a.raceDate.localeCompare(b.raceDate));
@@ -36,26 +39,35 @@ export default function Dashboard({ data, athlete, today, go, selectAthlete, set
           sub={upcoming[0]?.name} /></Card>
       </div>
 
-      <Card title="Selected athlete — today" actions={
+      <Card className="hero" title={athlete.name} actions={
         <button className="btn btn-small" onClick={() => { setDiaryDate(today); go('diary'); }}>Log food</button>
       }>
-        <div className="athlete-headline">
-          <div>
-            <div className="h-name">{athlete.name}</div>
-            <div className="muted">{raceTypeLabel(athlete.raceType)} · {formatDate(athlete.raceDate)} · {daysUntilLabel(athlete.raceDate, today)}</div>
-          </div>
-          <div className="phase-pill">
-            <span className="muted small">Phase</span>
-            <strong>{phaseLabel(sel.t.phase)}</strong>
-            {sel.t.phase !== sel.t.autoPhase && <span className="muted small">set manually</span>}
-          </div>
+        <p className="muted small hero-sub">{raceTypeLabel(athlete.raceType)} · {formatDate(athlete.raceDate)} · {phaseLabel(ov.t.phase)}{ov.t.phase !== ov.t.autoPhase && ' (set manually)'}</p>
+        <div className="rings">
+          <Ring pct={ringPct(ov.carbs.pct)} tone="carb" value={ov.carbs.pct == null ? '—' : `${ov.carbs.pct}%`} label="Carbs"
+            sub={ov.carbs.target == null ? 'no target' : `${fmt(ov.carbs.consumed)} / ${fmt(ov.carbs.target)} g`} />
+          <Ring pct={ringPct(ov.fluid.pct)} tone="fluid" value={ov.fluid.pct == null ? fmt(ov.fluid.ml) : `${ov.fluid.pct}%`} label="Fluid"
+            sub={ov.fluid.target == null ? (ov.fluid.ml > 0 ? 'ml logged · no target' : 'no target set') : `${fmt(ov.fluid.ml)} / ${fmt(ov.fluid.target)} ml`} />
+          <Ring pct={ov.race?.pct ?? null} tone="race" value={ov.race ? (ov.race.days >= 0 ? ov.race.days : '✓') : '—'} unit={ov.race && ov.race.days >= 0 ? 'days' : ''}
+            label="Race" sub={ov.race ? (ov.race.days > 0 ? 'to race day' : ov.race.days === 0 ? 'race day' : 'done') : 'no race date'} />
         </div>
-        <p className="muted small">
-          Target {fmt(sel.t.gPerKg, 1)} g/kg/day × {sel.t.weightValid ? `${fmt(sel.t.weightKg, 1)} kg` : 'no valid weight'}
-          {' '}<Badge tone={sel.t.source === 'custom' ? 'accent' : 'muted'}>{sel.t.source === 'custom' ? 'custom' : 'suggested'}</Badge>
-        </p>
-        <TargetSummary {...sel} invalidReason={!sel.t.weightValid ? 'Body weight is missing or invalid — add it in Athletes to calculate a target.' : null} />
+      </Card>
+
+      <Card className="insight">
+        <div className="insight-title"><span aria-hidden>{tip.emoji}</span> {tip.title}</div>
+        <p>{tip.text}</p>
+        {!ov.t.weightValid && <p className="small muted">Body weight is missing or invalid, so there is no carb target yet.</p>}
+      </Card>
+
+      <Card title="Today's food">
+        <div className="stat-row">
+          <div><strong className="c-carb">{fmt(ov.totals.carbs)}</strong><span>Carbs g</span></div>
+          <div><strong className="c-protein">{fmt(ov.totals.protein)}</strong><span>Protein g</span></div>
+          <div><strong className="c-fat">{fmt(ov.totals.fat)}</strong><span>Fat g</span></div>
+        </div>
+        <MacroSplit split={ov.split} kcal={ov.totals.kcal} />
         <MacroTargets data={data} athlete={athlete} date={today} />
+        <p className="muted small">Carbs are the focus. Protein and fat are logged totals; targets show only when your coach sets them.</p>
       </Card>
 
       <Card title="Upcoming races">
@@ -80,32 +92,23 @@ export default function Dashboard({ data, athlete, today, go, selectAthlete, set
         )}
       </Card>
 
-      <Card title="Team comparison — today">
-        <div className="table-wrap">
-          <table className="table compare">
-            <thead>
-              <tr><th>Athlete</th><th>Sport</th><th>Race date</th><th className="num">Weight</th><th className="num">Target g/day</th><th className="num">Eaten</th><th>Progress</th></tr>
-            </thead>
-            <tbody>
-              {data.athletes.map((a) => {
-                const r = athleteToday(data, a, today);
-                return (
-                  <tr key={a.id} className={a.id === athlete.id ? 'row-active' : ''} onClick={() => selectAthlete(a.id)}>
-                    <td><strong>{a.name}</strong></td>
-                    <td>{a.sport || '—'}</td>
-                    <td>{formatDate(a.raceDate, { day: 'numeric', month: 'short' })}</td>
-                    <td className="num">{r.t.weightValid ? `${fmt(r.t.weightKg, 1)} kg` : '—'}</td>
-                    <td className="num">{fmt(r.target)}</td>
-                    <td className="num">{fmt(r.consumed)}</td>
-                    <td className="progress-cell"><Progress pct={r.pct} size="sm" /><span className="small">{r.pct == null ? '—' : `${r.pct}%`}</span></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p className="muted small">Tap a row to select that athlete.</p>
-      </Card>
+      <h2 className="section-title">Athlete comparison — today</h2>
+      <div className="cmp-grid">
+        {data.athletes.map((a) => {
+          const r = athleteToday(data, a, today);
+          const pr = ringPct(r.pct);
+          return (
+            <button key={a.id} className={`card cmp-card ${a.id === athlete.id ? 'card-selected' : ''}`} onClick={() => selectAthlete(a.id)} aria-pressed={a.id === athlete.id}>
+              <Ring size={56} stroke={8} pct={pr} tone="carb" value={r.pct == null ? '—' : `${r.pct}%`} />
+              <span className="cmp-body">
+                <strong>{a.name}</strong>
+                <span className="muted small">{r.t.weightValid ? `${fmt(r.consumed)} / ${fmt(r.target)} g carbs` : 'no weight set'} · {phaseLabel(r.t.phase)}</span>
+                <span className="muted small">{a.sport || '—'} · {formatDate(a.raceDate, { day: 'numeric', month: 'short' })}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
