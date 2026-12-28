@@ -379,3 +379,12 @@ pre { font-family: inherit; margin: 8px 0; }
 .welcome-cta { width: 100%; padding: 12px; border-radius: 14px; margin-top: 4px; }
 .link-quiet { color: var(--muted); }
 .welcome .field { margin-bottom: 8px; }
+
+/* Food import */
+.import-panel { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.import-table { max-height: 320px; overflow-y: auto; }
+.import-table td.wrap { white-space: normal; min-width: 140px; }
+.import-error td { color: var(--danger); }
+.import-skip td { color: var(--muted); }
+.import-counts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.starter-empty { border-color: var(--accent); }

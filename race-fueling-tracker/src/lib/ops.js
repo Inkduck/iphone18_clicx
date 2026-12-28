@@ -1,5 +1,6 @@
 // Pure state transitions: (data, ...args) => newData. Used by the UI and tests.
 import { uid } from './ids.js';
+import { nameKey } from './foodImport.js';
 import { scaleNutrients, isValidWeight } from './calc.js';
 import { todayISO, parseDuration } from './dates.js';
 import { createRacePlan, generateEvents } from './fueling.js';
@@ -122,6 +123,22 @@ export function saveFood(data, food) {
     return { ...data, foods: data.foods.map((f) => (f.id === food.id ? { ...f, ...food } : f)) };
   }
   return { ...data, foods: [...data.foods, { ...food, id: uid() }] };
+}
+
+/**
+ * Add many foods at once (starter list, CSV import). A food whose name is already in the
+ * library (ignoring case and extra spaces) is skipped; existing foods are never changed.
+ */
+export function addFoods(data, foods) {
+  const seen = new Set(data.foods.map((f) => nameKey(f.name)));
+  const fresh = [];
+  for (const f of foods) {
+    const k = nameKey(f.name);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    fresh.push({ ...f, id: uid() });
+  }
+  return { data: fresh.length ? { ...data, foods: [...data.foods, ...fresh] } : data, added: fresh.length, skipped: foods.length - fresh.length };
 }
 
 export function deleteFood(data, id) {
