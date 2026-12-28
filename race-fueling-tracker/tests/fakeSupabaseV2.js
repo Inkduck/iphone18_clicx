@@ -11,6 +11,8 @@ const KEY = 'anon-key';
 
 export function createFakeV2() {
   const users = new Map(); // email -> id
+  const accounts = new Map(); // email -> { password, confirmed } for password sign-ups
+  const opts = { confirmEmail: false };
   const refresh = new Map(); // refresh token -> user
   const squads = new Map(); const members = []; const invites = []; const tables = {};
   for (const t of Object.keys(PK)) tables[t] = new Map();
@@ -51,7 +53,32 @@ export function createFakeV2() {
     const body = init.body ? JSON.parse(init.body) : undefined;
     if (u.pathname.startsWith('/auth/v1/')) {
       const p = u.pathname.slice(9);
+      fake.authCalls.push(`${init.method ?? 'GET'} ${p}`);
       if (p === 'otp') { fake.lastLink = { email: body.email, redirectTo: u.searchParams.get('redirect_to') }; return res(200, {}); }
+      const authErr = (status, error_code, msg) => res(status, { code: status, error_code, msg });
+      if (p === 'signup') {
+        if (typeof body.password !== 'string' || body.password.length < 6) return authErr(422, 'weak_password', 'Password should be at least 6 characters.');
+        if (accounts.has(body.email)) return opts.confirmEmail ? res(200, { id: users.get(body.email), email: body.email }) : authErr(422, 'user_already_exists', 'User already registered');
+        accounts.set(body.email, { password: body.password, confirmed: !opts.confirmEmail });
+        users.set(body.email, users.get(body.email) ?? randomUUID());
+        fake.signupRedirect = u.searchParams.get('redirect_to');
+        return opts.confirmEmail ? res(200, { id: users.get(body.email), email: body.email, confirmation_sent_at: 'now' }) : res(200, issue(body.email));
+      }
+      if (p === 'recover') { fake.lastReset = { email: body.email, redirectTo: u.searchParams.get('redirect_to') }; return res(200, {}); }
+      if (p === 'user' && init.method === 'PUT') {
+        const uid = uidOf((h.Authorization ?? '').slice(7));
+        const email = [...users].find(([, id]) => id === uid)?.[0];
+        if (!uid || !email) return authErr(401, 'bad_jwt', 'invalid JWT');
+        if (body.password.length < 6) return authErr(422, 'weak_password', 'Password should be at least 6 characters.');
+        accounts.set(email, { password: body.password, confirmed: true });
+        return res(200, { id: uid, email });
+      }
+      if (p === 'token' && u.searchParams.get('grant_type') === 'password') {
+        const a = accounts.get(body.email);
+        if (!a || a.password !== body.password) return authErr(400, 'invalid_credentials', 'Invalid login credentials');
+        if (!a.confirmed) return authErr(400, 'email_not_confirmed', 'Email not confirmed');
+        return res(200, issue(body.email));
+      }
       if (p === 'token') {
         const email = refresh.get(body.refresh_token);
         if (!email) return res(400, { error: 'invalid_grant', error_description: 'Invalid Refresh Token' });
@@ -153,7 +180,11 @@ export function createFakeV2() {
   }
 
   const fake = {
-    fetchImpl, tables, members, log, lastLink: null,
+    fetchImpl, tables, members, log, lastLink: null, lastReset: null, signupRedirect: null, authCalls: [], accounts,
+    setConfirmEmail: (v) => { opts.confirmEmail = v; },
+    /** The link in the confirmation / reset email, as the browser lands on it. */
+    confirmHash(email) { accounts.get(email).confirmed = true; return fake.magicHash(email).replace('type=magiclink', 'type=signup'); },
+    resetHash(email) { return fake.magicHash(email).replace('type=magiclink', 'type=recovery'); },
     setOffline: (v) => { offline = v; },
     setTokenTtl: (s) => { tokenTtl = s; },
     /** What the browser sees after clicking the emailed link. */

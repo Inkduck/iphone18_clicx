@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { MIN_PASSWORD, friendlyAuthError } from '../lib/auth.js';
 import { ROLE_ABOUT, ROLE_LABEL, roleBadge, roleLine } from '../lib/roles.js';
 
 const STATE_TEXT = { off: '', idle: 'Ready', pending: 'Changes waiting to sync', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline — changes are queued', error: 'Sync issue' };
@@ -85,6 +86,9 @@ function Members({ account, data }) {
 
 export default function AccountPanel({ account, squad, data, onClose }) {
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [authMode, setAuthMode] = useState('signin'); // signin | signup | forgot | magic
   const [name, setName] = useState('');
   const [choice, setChoice] = useState(null);
   const [token, setToken] = useState(account.pendingInvite ?? '');
@@ -93,8 +97,22 @@ export default function AccountPanel({ account, squad, data, onClose }) {
   const [msg, setMsg] = useState(null);
   const run = async (fn, okText) => {
     setBusy(true); setMsg(null);
-    try { await fn(); if (okText) setMsg({ ok: true, text: okText }); } catch (err) { setMsg({ ok: false, text: err.message }); } finally { setBusy(false); }
+    try { await fn(); if (okText) setMsg({ ok: true, text: okText }); } catch (err) { setMsg({ ok: false, text: friendlyAuthError(err) }); } finally { setBusy(false); }
   };
+  const switchMode = (m) => { setAuthMode(m); setMsg(null); };
+  const submitPassword = () => run(async () => {
+    const pw = password;
+    setPassword(''); // never keep it longer than the request
+    if (authMode === 'signup') {
+      const r = await account.signUp(email, pw);
+      setMsg(r.session
+        ? { ok: true, text: 'Account created and signed in.' }
+        : { ok: true, text: 'Account created. Check your email and open the confirmation link, then sign in here.' });
+      if (!r.session) setAuthMode('signin');
+    } else {
+      await account.signInWithPassword(email, pw);
+    }
+  });
   const { session, member } = account;
   const badge = roleBadge(session, member);
   const athleteName = member?.athleteId ? data.athletes.find((a) => a.id === member.athleteId)?.name ?? '' : '';
@@ -102,16 +120,59 @@ export default function AccountPanel({ account, squad, data, onClose }) {
   let body;
   if (!account.configured) {
     body = <p className="muted small">Accounts are not configured in this build.</p>;
+  } else if (session && account.recovery) {
+    body = (
+      <form onSubmit={(e) => { e.preventDefault(); const pw = newPassword; setNewPassword(''); run(() => account.setNewPassword(pw), 'Password changed. You are signed in.'); }}>
+        <p className="small"><strong>Choose a new password</strong></p>
+        <label className="field"><span className="field-label">New password (at least {MIN_PASSWORD} characters)</span>
+          <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" minLength={MIN_PASSWORD} required />
+        </label>
+        <button className="btn btn-primary" type="submit" disabled={busy}>Save new password</button>
+      </form>
+    );
   } else if (!session) {
     body = (
-      <form onSubmit={(e) => { e.preventDefault(); run(() => account.sendLink(email), 'Check your email and open the sign-in link on this device.'); }}>
-        <p className="small">Sign in with your email. We send a one-time link; no password.</p>
-        {account.pendingInvite && <p className="ok small">You opened an invite link. Sign in, then accept it.</p>}
-        <label className="field"><span className="field-label">Email</span>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
-        </label>
-        <button className="btn btn-primary" type="submit" disabled={busy}>Email me a sign-in link</button>
-      </form>
+      <>
+        {account.pendingInvite && <p className="ok small">You opened an invite link. Sign in or create an account, then accept it. The code is kept for you.</p>}
+        {authMode === 'magic' ? (
+          <form onSubmit={(e) => { e.preventDefault(); run(() => account.sendLink(email), 'Check your email and open the sign-in link on this device.'); }}>
+            <p className="small">We email you a one-time sign-in link. No password.</p>
+            <label className="field"><span className="field-label">Email</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+            </label>
+            <button className="btn btn-primary" type="submit" disabled={busy}>Email me a sign-in link</button>
+            <p className="small"><button type="button" className="link" onClick={() => switchMode('signin')}>Use a password instead</button></p>
+          </form>
+        ) : authMode === 'forgot' ? (
+          <form onSubmit={(e) => { e.preventDefault(); run(() => account.sendReset(email), 'If this email has an account, a reset link is on its way. Open it on this device.'); }}>
+            <p className="small">Enter your email and we send a link to choose a new password.</p>
+            <label className="field"><span className="field-label">Email</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+            </label>
+            <button className="btn btn-primary" type="submit" disabled={busy}>Send reset link</button>
+            <p className="small"><button type="button" className="link" onClick={() => switchMode('signin')}>Back to sign in</button></p>
+          </form>
+        ) : (
+          <form onSubmit={(e) => { e.preventDefault(); submitPassword(); }}>
+            <div className="seg" role="tablist" aria-label="Sign in or create account">
+              <button type="button" role="tab" aria-selected={authMode === 'signin'} className={`seg-btn ${authMode === 'signin' ? 'seg-on' : ''}`} onClick={() => switchMode('signin')}>Sign in</button>
+              <button type="button" role="tab" aria-selected={authMode === 'signup'} className={`seg-btn ${authMode === 'signup' ? 'seg-on' : ''}`} onClick={() => switchMode('signup')}>Create account</button>
+            </div>
+            <label className="field"><span className="field-label">Email</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+            </label>
+            <label className="field"><span className="field-label">Password{authMode === 'signup' ? ` (at least ${MIN_PASSWORD} characters)` : ''}</span>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={authMode === 'signup' ? MIN_PASSWORD : undefined} required />
+            </label>
+            <button className="btn btn-primary" type="submit" disabled={busy}>{authMode === 'signup' ? 'Create account' : 'Sign in'}</button>
+            <p className="small">
+              <button type="button" className="link" onClick={() => switchMode('forgot')}>Forgot password?</button>
+              {' · '}
+              <button type="button" className="link" onClick={() => switchMode('magic')}>Email me a sign-in link instead</button>
+            </p>
+          </form>
+        )}
+      </>
     );
   } else if (!member) {
     const hasInvite = !!account.pendingInvite;

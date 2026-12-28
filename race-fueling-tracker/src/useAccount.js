@@ -15,14 +15,16 @@ const getJSON = (k) => { try { return JSON.parse(ls()?.getItem(k) ?? 'null'); } 
 export function consumeHash(auth) {
   const hash = window.location.hash;
   let authError = '';
+  let recovery = false;
   if (/access_token=|error=|error_code=/.test(hash)) {
     const r = auth.handleRedirect(hash);
     if (r?.error) authError = r.error;
+    if (r?.recovery) recovery = true; // came from a password-reset email: ask for a new password
   }
   const inv = hash.match(/[#&]invite=([A-Za-z0-9]{16,128})/);
   if (inv) { try { ls()?.setItem(INVITE_KEY, inv[1]); } catch { /* ignore */ } }
   if (/access_token=|error=|error_code=|invite=/.test(hash)) history.replaceState(null, '', window.location.pathname + window.location.search);
-  return authError;
+  return { authError, recovery };
 }
 
 /** Sign-in, squad membership and the legacy/accounts mode switch. */
@@ -32,6 +34,7 @@ export function useAccount() {
   const api = useMemo(() => (auth ? createSquadApi({ url: SUPABASE_URL, key: SUPABASE_ANON_KEY, auth }) : null), [auth]);
   const [session, setSession] = useState(() => auth?.getSession() ?? null);
   const [authError, setAuthError] = useState('');
+  const [recovery, setRecovery] = useState(false);
   const [member, setMember] = useState(() => { const m = getJSON(MEMBER_KEY); return m?.userId === auth?.getSession()?.user.id ? m : null; });
   const [v2Active, setV2ActiveState] = useState(() => ls()?.getItem(MODE_KEY) === 'v2' && !!member);
   const [pendingInvite, setPendingInvite] = useState(null);
@@ -40,7 +43,9 @@ export function useAccount() {
   useEffect(() => {
     if (!auth || started.current) return undefined;
     started.current = true;
-    setAuthError(consumeHash(auth));
+    const h = consumeHash(auth);
+    setAuthError(h.authError);
+    setRecovery(h.recovery);
     setSession(auth.getSession());
     setPendingInvite(ls()?.getItem(INVITE_KEY));
     return auth.onChange(setSession);
@@ -71,7 +76,12 @@ export function useAccount() {
   };
 
   return {
-    configured, session, member, v2Active, setV2Active, authError, pendingInvite, api, auth,
+    configured, session, member, v2Active, setV2Active, authError, pendingInvite, api, auth, recovery,
+    // Passwords only pass through these calls; nothing here keeps them.
+    signInWithPassword: (email, password) => auth.signIn(email, password),
+    signUp: (email, password) => auth.signUp(email, password, `${window.location.origin}${window.location.pathname}`),
+    sendReset: (email) => auth.sendPasswordReset(email, `${window.location.origin}${window.location.pathname}`),
+    async setNewPassword(password) { await auth.updatePassword(password); setRecovery(false); },
     sendLink: (email) => auth.sendMagicLink(email, `${window.location.origin}${window.location.pathname}`),
     async signOut() { setV2ActiveState(false); wipeLocal(); setMember(null); await auth.signOut(); },
     async createSquad(name, displayName) { await api.createSquad(name, displayName); return refreshMembership(); },
