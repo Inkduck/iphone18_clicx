@@ -10,6 +10,7 @@ const COLLECTIONS = {
   foods: 'array',
   diary: 'array',
   hydration: 'array',
+  sweatTests: 'array',
   racePlans: 'map',
   hydrationTargets: 'map',
   dayPlans: 'nested',

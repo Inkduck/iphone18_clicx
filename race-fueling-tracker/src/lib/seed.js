@@ -69,6 +69,7 @@ export function seedData(today = todayISO()) {
     dayPlans: {},
     racePlans,
     hydrationTargets: {},
+    sweatTests: [],
     preferences: { selectedAthleteId: athletes[0].id, page: 'dashboard' },
   };
 }

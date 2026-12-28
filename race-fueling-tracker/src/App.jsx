@@ -6,6 +6,7 @@ import Athletes from './pages/Athletes.jsx';
 import CarbLoading from './pages/CarbLoading.jsx';
 import FoodDiary from './pages/FoodDiary.jsx';
 import RaceDay from './pages/RaceDay.jsx';
+import SweatTest from './pages/SweatTest.jsx';
 import FoodDatabase from './pages/FoodDatabase.jsx';
 import DataPanel from './pages/DataPanel.jsx';
 import { useTeamSync } from './useTeamSync.js';
@@ -18,6 +19,7 @@ const NAV = [
   { key: 'carbs', label: 'Carb Loading', short: 'Carbs', icon: '▲' },
   { key: 'diary', label: 'Food Diary', short: 'Diary', icon: '☰' },
   { key: 'race', label: 'Race Day', icon: '⚑' },
+  { key: 'sweat', label: 'Sweat Test', short: 'Sweat', icon: '◍' },
   { key: 'foods', label: 'Food Database', short: 'Foods', icon: '▦' },
 ];
 
@@ -122,6 +124,7 @@ export default function App() {
             {page === 'carbs' && <CarbLoading {...props} />}
             {page === 'diary' && <FoodDiary {...props} />}
             {page === 'race' && <RaceDay {...props} />}
+            {page === 'sweat' && <SweatTest {...props} />}
             {page === 'foods' && <FoodDatabase {...props} />}
           </>
         )}
