@@ -10,7 +10,7 @@
    - `anon public` key
 
 ## ขั้นตอนที่ 2 — ใส่ค่าในโค้ด
-เปิดไฟล์ `index.html` หาบรรทัดนี้ใกล้ด้านบนของ `<script>`:
+เปิดไฟล์ `queue/index.html` หาบรรทัดนี้ใกล้ด้านบนของ `<script>`:
 ```js
 var SUPABASE_URL = "YOUR_SUPABASE_URL";
 var SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
@@ -20,11 +20,13 @@ var SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
 ## ขั้นตอนที่ 3 — Deploy ขึ้น Vercel
 วิธีที่ง่ายที่สุด (ไม่ต้องใช้ Git):
 1. ติดตั้ง Vercel CLI เครื่องคุณ: `npm i -g vercel`
-2. เปิด Terminal ไปที่โฟลเดอร์นี้ (ที่มีไฟล์ `index.html`)
+2. เปิด Terminal ไปที่โฟลเดอร์นี้ (ที่มีไฟล์ `queue/index.html`)
 3. รันคำสั่ง `vercel` แล้วตอบคำถามตามค่า default (ครั้งแรกจะให้ล็อกอิน Vercel ก่อน)
 4. รันคำสั่ง `vercel --prod` เพื่อขึ้นเว็บจริงที่ `*.vercel.app`
 
 หรือถ้าถนัด GitHub: push โฟลเดอร์นี้ขึ้น repo แล้วไปที่ vercel.com > Add New Project > Import จาก GitHub repo นั้น (ไม่ต้องตั้งค่า build command ใด ๆ เพราะเป็นไฟล์ static ล้วน)
+
+> หน้าบัตรคิวนี้อยู่ที่ `/queue/` (เช่น https://ntc-race-fueling-tracker.vercel.app/queue/) ส่วนหน้าแรก `/` คือแอป Race Fueling Tracker
 
 ## หมายเหตุ
 - ปุ่ม "เริ่มรันคิวใหม่" จะรีเซ็ตเลขคิวกลับไปเริ่มที่ Q001 ให้ทุกคนที่เปิดหน้านี้อยู่เห็นผลทันที
