@@ -13,6 +13,7 @@ import { useTeamSync } from './useTeamSync.js';
 import { useSquadSync } from './useSquadSync.js';
 import AccountPanel from './pages/AccountPanel.jsx';
 import { roleBadge } from './lib/roles.js';
+import { STAFF_LOG_NOTE, changesAthleteLogs, isStaffRole } from './lib/logrules.js';
 
 const SYNC_LABEL = { off: '', idle: 'Team sync', pending: 'Saving…', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline', error: 'Sync issue' };
 
@@ -72,7 +73,19 @@ export default function App({ account = null }) {
     }
   }, [data, v2, viewing]);
 
-  const update = useCallback((fn) => { if (!viewing) setData((d) => fn(d)); }, [viewing]);
+  // A coach or admin cannot write the athlete's logs (the database refuses). Refuse here too, and say so,
+  // rather than show an entry that the next sync would silently remove.
+  const staff = v2 && isStaffRole(squad.role);
+  const [blocked, setBlocked] = useState(false);
+  const update = useCallback((fn) => {
+    if (viewing) return;
+    setData((d) => {
+      const next = fn(d);
+      if (staff && changesAthleteLogs(d, next)) { queueMicrotask(() => setBlocked(true)); return d; }
+      return next;
+    });
+  }, [viewing, staff]);
+  useEffect(() => { if (!staff) setBlocked(false); }, [staff]);
   const page = NAV.some((n) => n.key === data.preferences.page) ? data.preferences.page : 'dashboard';
   const go = useCallback((p) => {
     setData((d) => ({ ...d, preferences: { ...d.preferences, page: p } }));
@@ -85,7 +98,7 @@ export default function App({ account = null }) {
     [data.athletes, data.preferences.selectedAthleteId],
   );
 
-  const props = { data, update, athlete, today, go, selectAthlete, diaryDate, setDiaryDate, role: v2 ? squad.role : null, readOnly: viewing };
+  const props = { data, update, athlete, today, go, selectAthlete, diaryDate, setDiaryDate, role: v2 ? squad.role : null, readOnly: viewing, logLocked: staff };
   const needsAthlete = page !== 'athletes' && page !== 'foods' && !athlete;
 
   return (
@@ -144,6 +157,12 @@ export default function App({ account = null }) {
             {account.ownMember && <> <button className="link" onClick={() => account.viewSquad('')}>Back to my squad</button></>}
           </div>
         )}
+        {staff && (blocked || page === 'diary' || page === 'sweat') && (
+          <div className="banner banner-view" role="status">
+            {STAFF_LOG_NOTE}
+            {blocked && <> <button className="link" onClick={() => setBlocked(false)}>Dismiss</button></>}
+          </div>
+        )}
         {saveError && <div className="banner banner-error">{saveError}</div>}
         {needsAthlete ? (
           <div className="card">
@@ -158,7 +177,7 @@ export default function App({ account = null }) {
             {page === 'carbs' && <ReadOnly on={viewing}><CarbLoading {...props} /></ReadOnly>}
             {page === 'diary' && <FoodDiary {...props} />}
             {page === 'race' && <ReadOnly on={viewing}><RaceDay {...props} /></ReadOnly>}
-            {page === 'sweat' && <ReadOnly on={viewing}><SweatTest {...props} /></ReadOnly>}
+            {page === 'sweat' && <ReadOnly on={viewing || staff}><SweatTest {...props} /></ReadOnly>}
             {page === 'foods' && <ReadOnly on={viewing}><FoodDatabase {...props} /></ReadOnly>}
           </>
         )}
