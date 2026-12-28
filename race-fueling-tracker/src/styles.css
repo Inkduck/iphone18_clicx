@@ -57,7 +57,7 @@ p { margin: 0.4rem 0; }
 .page { display: grid; gap: 14px; }
 
 /* Mobile bottom nav */
-.nav { position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(6, 1fr); background: var(--bg-2); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 30; }
+.nav { position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(7, 1fr); background: var(--bg-2); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 30; }
 .nav-item { background: none; border: 0; padding: 8px 2px 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--muted); cursor: pointer; font-size: 0.7rem; }
 .nav-item.active { color: var(--accent); }
 .nav-icon { font-size: 1.05rem; line-height: 1; }
@@ -275,3 +275,22 @@ pre { font-family: inherit; margin: 8px 0; }
 .join-form { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
 .join-form .field { flex: 1; }
 .theme-toggle { padding: 8px 11px; font-size: 1rem; line-height: 1; }
+
+/* ---------- Sweat test ---------- */
+.page-title { font-size: 1.2rem; margin: 0; }
+.sweat-rate { margin: 4px 0 10px; }
+.sweat-rate-num { font-size: 2.6rem; font-weight: 800; color: var(--accent); line-height: 1; font-variant-numeric: tabular-nums; }
+.stat-warn .stat-value { color: var(--warn); }
+.fluid-guide { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; display: grid; gap: 6px; }
+.range-bar { position: relative; height: 12px; background: var(--card-2); border-radius: 999px; }
+.range-fill { position: absolute; top: 0; bottom: 0; background: var(--accent-2); border-radius: 999px; }
+.range-labels { display: flex; justify-content: space-between; }
+.sweat-sign { display: flex; min-height: 34px; }
+.input-auto { width: auto; }
+.cond-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 84px 32px; align-items: center; gap: 8px; font-size: 0.85rem; margin: 6px 0; }
+.sweat-card.sweat-primary { border-color: var(--accent-2); }
+.sweat-nums { gap: 6px; }
+.sweat-nums span { display: flex; flex-direction: column; }
+.sweat-over { color: var(--warn); }
+.sweat-apply { background: var(--card-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 6px; margin: 10px 0; }
+.sweat-apply h3 { margin: 0; font-size: 0.8rem; color: var(--info-ink); }

@@ -3,6 +3,7 @@ import { seedData } from './seed.js';
 import { isValidISODate } from './dates.js';
 import { uid } from './ids.js';
 import { createRacePlan } from './fueling.js';
+import { normalizeSweatTests } from './sweat.js';
 
 export const STORAGE_KEY = 'race-fueling-tracker';
 // Offline cache of the account (schema v2) data. Kept apart from STORAGE_KEY so the team-code data is never touched.
@@ -127,6 +128,7 @@ export function normalizeData(raw) {
     dayPlans,
     racePlans,
     hydrationTargets,
+    sweatTests: normalizeSweatTests(raw.sweatTests, ids),
     preferences: {
       selectedAthleteId: ids.has(prefs.selectedAthleteId) ? prefs.selectedAthleteId : athletes[0]?.id ?? null,
       page: str(prefs.page, 'dashboard'),
