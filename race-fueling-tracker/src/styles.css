@@ -311,3 +311,47 @@ pre { font-family: inherit; margin: 8px 0; }
 .seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--card-2); margin: 4px 0 12px; }
 .seg-btn { flex: 1; border: 0; border-radius: 9px; padding: 8px 10px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
 .seg-on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+
+/* ---------- Dashboard v2: rings, insight, macro split ---------- */
+:root { --c-carb: var(--accent); --c-protein: #fb7185; --c-fat: #fbbf24; --c-fluid: var(--accent-2); --c-race: #a78bfa; }
+:root[data-theme='light'] { --c-protein: #e11d48; --c-fat: #d97706; --c-race: #7c3aed; }
+.hero { padding: 16px 10px; border-radius: 20px; }
+.hero .card-head { padding: 0 6px; }
+.hero-sub { margin: -6px 6px 12px; }
+.rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ring { text-align: center; padding: 0 4px; min-width: 0; }
+.rings .ring + .ring { border-left: 1px solid var(--line); }
+.ring-gauge { position: relative; width: var(--ring); height: var(--ring); margin: 0 auto; }
+.ring-gauge svg { display: block; max-width: 100%; }
+.ring-track { stroke: var(--card-2); }
+.ring-fill { transition: stroke-dasharray 0.4s; }
+.ring-carb { stroke: var(--c-carb); } .ring-fluid { stroke: var(--c-fluid); } .ring-race { stroke: var(--c-race); }
+.ring-value { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; font-size: calc(var(--ring) * 0.2); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.ring-value small { font-size: 0.6rem; color: var(--muted); font-weight: 500; }
+.ring-label { margin-top: 6px; font-weight: 600; font-size: 0.88rem; }
+.ring-sub { color: var(--muted); font-size: 0.7rem; overflow-wrap: anywhere; }
+.insight { border-radius: 20px; }
+.insight-title { font-weight: 700; margin-bottom: 4px; }
+.insight p { margin: 0; color: var(--notes); font-size: 0.9rem; }
+.stat-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: center; }
+.stat-row > div { display: flex; flex-direction: column; min-width: 0; }
+.stat-row > div + div { border-left: 1px solid var(--line); }
+.stat-row strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.stat-row span { font-size: 0.75rem; color: var(--muted); }
+.c-carb { color: var(--c-carb); } .c-protein { color: var(--c-protein); } .c-fat { color: var(--c-fat); }
+.macro-bar { display: flex; gap: 2px; height: 12px; border-radius: 999px; overflow: hidden; margin: 14px 0 8px; }
+.macro-bar i { display: block; height: 100%; }
+.m-carb { background: var(--c-carb); } .m-protein { background: var(--c-protein); } .m-fat { background: var(--c-fat); }
+.macro-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: space-between; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
+.section-title { margin: 6px 2px 0; }
+.cmp-grid { display: grid; gap: 12px; }
+@media (min-width: 720px) { .cmp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1040px) { .cmp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.cmp-card { display: flex; gap: 12px; align-items: center; text-align: left; cursor: pointer; border-radius: 20px; width: 100%; }
+.cmp-card:hover { border-color: var(--accent); }
+.cmp-body { display: flex; flex-direction: column; min-width: 0; }
+.cmp-body strong { overflow-wrap: anywhere; }
+@media (min-width: 860px) {
+  .page-dash-top { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; }
+}
