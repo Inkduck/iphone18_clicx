@@ -11,12 +11,13 @@
 ไปที่ **Authentication → Providers → Email** : เปิด Email และเปิด "Confirm email" ตามต้องการ (magic link ใช้ได้ทั้งสองแบบ)
 
 ไปที่ **Authentication → URL Configuration**:
-- **Site URL**: `https://iphone18-clicx-1wcr.vercel.app/race/`
-- **Redirect URLs** เพิ่มทุกบรรทัด (ต้องลงท้าย `/race/`):
-  - `https://iphone18-clicx-1wcr.vercel.app/race/`
-  - `https://ntc-race-fueling-tracker.vercel.app/race/` (เพิ่มเมื่อเพิ่มโดเมนนี้ใน Vercel แล้ว)
+- **Site URL**: `https://ntc-race-fueling-tracker.vercel.app/`
+- **Redirect URLs** เพิ่มทุกบรรทัด:
+  - `https://ntc-race-fueling-tracker.vercel.app/`
+  - `https://iphone18-clicx-1wcr.vercel.app/` (โดเมนเดิม)
   - ถ้าจะลองบนเครื่อง: `http://localhost:5173/`
-- โค้ดไม่ได้ฝังชื่อโดเมนไว้ ใช้โดเมนที่เปิดหน้าเว็บอยู่ในขณะนั้น ดังนั้นโดเมนที่ใช้ต้องอยู่ในรายการนี้ มิฉะนั้นลิงก์ในอีเมลจะเด้งไปหน้า Site URL
+- **ต้องเพิ่ม Redirect URL เหล่านี้ใน Supabase ก่อน หรือพร้อมกับการ merge** และโดเมน `ntc-race-fueling-tracker.vercel.app` ต้องเพิ่มใน Vercel แล้ว มิฉะนั้นลิงก์ในอีเมลจะเด้งไปหน้า Site URL แทน
+- โค้ดไม่ได้ฝังชื่อโดเมนหรือพาธ `/race/` ไว้ ลิงก์ล็อกอินและลิงก์เชิญสร้างจากที่อยู่ปัจจุบันของหน้าเว็บ (`origin` + พาธ) ดังนั้นพาธที่แอปเปิดอยู่ต้องตรงกับรายการข้างบน ถ้าแอปยังเปิดที่ `/race/` ในช่วงเปลี่ยนผ่าน ให้เพิ่ม `.../race/` ของทั้งสองโดเมนไว้ด้วย
 
 หมายเหตุ: อีเมลตั้งต้นของ Supabase ส่งได้จำกัด (ไม่กี่ฉบับต่อชั่วโมง) ถ้าทดสอบถี่ ๆ แล้วไม่ได้รับอีเมล ให้รอหรือตั้ง SMTP ของตัวเองที่ Authentication → SMTP
 ห้ามใส่หรือส่ง `service_role` key ให้ใครหรือที่ไหนในแอป แอปใช้เฉพาะ publishable key ที่มีอยู่แล้ว
