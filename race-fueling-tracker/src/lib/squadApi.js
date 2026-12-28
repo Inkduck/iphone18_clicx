@@ -54,6 +54,13 @@ export function createSquadApi({ url, key, auth, fetchImpl = (...a) => globalThi
       const names = new Map((squads ?? []).map((s) => [s.id, s.name]));
       return rows.map((r) => ({ squadId: r.squad_id, role: r.role, athleteId: r.athlete_id ?? null, displayName: r.display_name ?? '', squadName: names.get(r.squad_id) ?? '' }));
     },
+    /** Is the signed-in user the platform owner? (Only ever answers about the caller.) */
+    async isPlatformAdmin() { return (await rpc('rft_is_platform_admin', {})) === true; },
+    /** Platform owner: every squad with member and athlete counts. */
+    async platformSquads() {
+      const rows = await rpc('rft_platform_squads', {});
+      return (rows ?? []).map((r) => ({ squadId: r.out_squad_id, name: r.out_name, members: Number(r.out_member_count), athletes: Number(r.out_athlete_count) }));
+    },
     createSquad: (name, displayName) => rpc('rft_create_squad', { p_name: name, p_display_name: displayName || null }),
     createCoachInvite: (squadId) => rpc('rft_create_coach_invite', { p_squad: squadId }),
     async listMembers(squadId) {
@@ -70,11 +77,12 @@ export function createSquadApi({ url, key, auth, fetchImpl = (...a) => globalThi
     },
 
     /** All visible rows of a table (paged). */
-    async select(table, { squadId } = {}) {
+    // athleteIds narrows a per-athlete table (the platform owner can read every squad, so they must ask for one).
+    async select(table, { squadId, athleteIds } = {}) {
       const out = [];
       const order = TABLE_PK[table].join(',');
       for (let offset = 0; ; offset += PAGE) {
-        const q = `select=*${squadId ? `&squad_id=eq.${squadId}` : ''}&order=${order}&limit=${PAGE}&offset=${offset}`;
+        const q = `select=*${squadId ? `&squad_id=eq.${squadId}` : ''}${athleteIds ? `&athlete_id=in.(${athleteIds.join(',')})` : ''}&order=${order}&limit=${PAGE}&offset=${offset}`;
         const rows = await request(`/rft_${table}?${q}`);
         out.push(...(rows ?? []));
         if (!rows || rows.length < PAGE) return out;

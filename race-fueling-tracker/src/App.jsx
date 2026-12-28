@@ -26,9 +26,15 @@ const NAV = [
   { key: 'foods', label: 'Food Database', short: 'Foods', icon: '▦' },
 ];
 
+/** Disables every form control inside (a disabled fieldset). Used when the platform owner views a squad. */
+function ReadOnly({ on, children }) {
+  return on ? <fieldset className="ro-fieldset" disabled>{children}</fieldset> : children;
+}
+
 export default function App({ account = null }) {
   const v2 = !!account?.v2Active;
-  const [data, setData] = useState(() => (v2 ? loadData(localStorage, STORAGE_KEY_V2, emptyData) : loadData()));
+  const viewing = !!account?.viewing; // platform owner looking at a squad: read only, kept in memory, never saved here
+  const [data, setData] = useState(() => (viewing ? emptyData() : v2 ? loadData(localStorage, STORAGE_KEY_V2, emptyData) : loadData()));
   const [showAccount, setShowAccount] = useState(() => !!account?.pendingInvite);
   const [saveError, setSaveError] = useState('');
   const [showData, setShowData] = useState(false);
@@ -57,15 +63,16 @@ export default function App({ account = null }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    if (viewing) return;
     try {
       if (v2) saveData(data, localStorage, STORAGE_KEY_V2); else saveData(data);
       setSaveError('');
     } catch (err) {
       setSaveError(`Could not save to browser storage: ${err.message}`);
     }
-  }, [data, v2]);
+  }, [data, v2, viewing]);
 
-  const update = useCallback((fn) => setData((d) => fn(d)), []);
+  const update = useCallback((fn) => { if (!viewing) setData((d) => fn(d)); }, [viewing]);
   const page = NAV.some((n) => n.key === data.preferences.page) ? data.preferences.page : 'dashboard';
   const go = useCallback((p) => {
     setData((d) => ({ ...d, preferences: { ...d.preferences, page: p } }));
@@ -78,7 +85,7 @@ export default function App({ account = null }) {
     [data.athletes, data.preferences.selectedAthleteId],
   );
 
-  const props = { data, update, athlete, today, go, selectAthlete, diaryDate, setDiaryDate, role: v2 ? squad.role : null };
+  const props = { data, update, athlete, today, go, selectAthlete, diaryDate, setDiaryDate, role: v2 ? squad.role : null, readOnly: viewing };
   const needsAthlete = page !== 'athletes' && page !== 'foods' && !athlete;
 
   return (
@@ -92,6 +99,14 @@ export default function App({ account = null }) {
           {data.athletes.length > 0 && (
             <select aria-label="Selected athlete" className="athlete-select" value={athlete?.id ?? ''} onChange={(e) => selectAthlete(e.target.value)}>
               {data.athletes.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          )}
+          {account?.platform && account.squads.length > 0 && (
+            <select aria-label="Squad to view" className="athlete-select squad-select" value={account.viewing?.squadId ?? ''} onChange={(e) => account.viewSquad(e.target.value)}>
+              {account.ownMember && <option value="">My squad: {account.ownMember.squadName || 'own'}</option>}
+              {account.squads.filter((s) => s.squadId !== account.ownMember?.squadId).map((s) => (
+                <option key={s.squadId} value={s.squadId}>{s.name} · {s.members} member{s.members === 1 ? '' : 's'}, {s.athletes} athlete{s.athletes === 1 ? '' : 's'}</option>
+              ))}
             </select>
           )}
           {v2 && (
@@ -109,7 +124,7 @@ export default function App({ account = null }) {
             {theme === 'dark' ? '☀' : '☾'}
           </button>
           {account?.configured && <button className="btn btn-ghost" onClick={() => setShowAccount(true)} title="Sign in, squad and invites">{account.session ? 'Account' : 'Sign in'}{roleBadge(account.session, account.member) && <span className={`role-badge role-${roleBadge(account.session, account.member).kind}`}>{roleBadge(account.session, account.member).text}</span>}</button>}
-          <button className="btn btn-ghost" onClick={() => setShowData(true)} title="Team sync, backup, import & reset">Data</button>
+          {!viewing && <button className="btn btn-ghost" onClick={() => setShowData(true)} title="Team sync, backup, import & reset">Data</button>}
         </div>
         <nav className="nav">
           {NAV.map((n) => (
@@ -123,6 +138,12 @@ export default function App({ account = null }) {
       </header>
 
       <main className="main">
+        {viewing && (
+          <div className="banner banner-view" role="status">
+            Viewing {account.viewing.squadName || 'a squad'} (read only). Nothing here can be changed.
+            {account.ownMember && <> <button className="link" onClick={() => account.viewSquad('')}>Back to my squad</button></>}
+          </div>
+        )}
         {saveError && <div className="banner banner-error">{saveError}</div>}
         {needsAthlete ? (
           <div className="card">
@@ -133,12 +154,12 @@ export default function App({ account = null }) {
         ) : (
           <>
             {page === 'dashboard' && <Dashboard {...props} />}
-            {page === 'athletes' && <Athletes {...props} />}
-            {page === 'carbs' && <CarbLoading {...props} />}
+            {page === 'athletes' && <ReadOnly on={viewing}><Athletes {...props} /></ReadOnly>}
+            {page === 'carbs' && <ReadOnly on={viewing}><CarbLoading {...props} /></ReadOnly>}
             {page === 'diary' && <FoodDiary {...props} />}
-            {page === 'race' && <RaceDay {...props} />}
-            {page === 'sweat' && <SweatTest {...props} />}
-            {page === 'foods' && <FoodDatabase {...props} />}
+            {page === 'race' && <ReadOnly on={viewing}><RaceDay {...props} /></ReadOnly>}
+            {page === 'sweat' && <ReadOnly on={viewing}><SweatTest {...props} /></ReadOnly>}
+            {page === 'foods' && <ReadOnly on={viewing}><FoodDatabase {...props} /></ReadOnly>}
           </>
         )}
         <footer className="local-note">

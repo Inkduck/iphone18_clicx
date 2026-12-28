@@ -8,7 +8,10 @@ const POLL_MS = 20000;
 /** Background sync for account (schema v2) mode: pushes queued edits soon after they happen and polls. */
 export function useSquadSync(account, data, setData) {
   const enabled = !!(account?.v2Active && account.api && account.member && account.session);
+  // Looking at another squad as the platform owner is kept in memory only: it never touches the user's own cached squad data.
+  const persist = !account?.viewing;
   const [state, setStateRaw] = useState(() => {
+    if (!persist) return null;
     const s = loadV2State();
     return s && s.userId === account?.member?.userId ? s : null;
   });
@@ -19,7 +22,7 @@ export function useSquadSync(account, data, setData) {
   const again = useRef(false);
   dataRef.current = data;
 
-  const setState = useCallback((s) => { stateRef.current = s; saveV2State(s); setStateRaw(s); }, []);
+  const setState = useCallback((s) => { stateRef.current = s; if (persist) saveV2State(s); setStateRaw(s); }, [persist]);
 
   // Start from the membership; a different squad/role/user resets the synced copy.
   useEffect(() => {

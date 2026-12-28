@@ -120,7 +120,7 @@ function Hydration({ data, update, athlete, date, go }) {
   );
 }
 
-export default function FoodDiary({ data, update, athlete, today, go, diaryDate: date, setDiaryDate }) {
+export default function FoodDiary({ data, update, athlete, today, go, diaryDate: date, setDiaryDate, readOnly = false }) {
   const entries = entriesFor(data, athlete.id, date);
   const totals = sumEntries(entries);
   const t = dayTarget(data, athlete, date);
@@ -157,6 +157,7 @@ export default function FoodDiary({ data, update, athlete, today, go, diaryDate:
         {date !== today && <div className="center"><button className="link" onClick={() => setDiaryDate(today)}>Jump to today</button></div>}
       </Card>
 
+      <fieldset className="ro-fieldset" disabled={readOnly}>
       <Card title={`${athlete.name} — daily summary`}>
         <p className="muted small">{phaseLabel(t.phase)} · {fmt(t.gPerKg, 1)} g/kg/day <Badge tone={t.source === 'custom' ? 'accent' : 'muted'}>{t.source}</Badge></p>
         <TargetSummary {...p} invalidReason={!t.weightValid ? 'No carbohydrate target: body weight is missing or invalid.' : null} />
@@ -203,6 +204,7 @@ export default function FoodDiary({ data, update, athlete, today, go, diaryDate:
       </Card>
 
       <Hydration data={data} update={update} athlete={athlete} date={date} go={go} />
+      </fieldset>
     </div>
   );
 }

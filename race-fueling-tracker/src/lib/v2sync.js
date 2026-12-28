@@ -37,9 +37,27 @@ export function pendingCount(state, data) {
   return writableTables(state.role).reduce((n, t) => n + dirtyRows(t, rows[t], state.base[t] ?? {}).length, 0);
 }
 
-async function pullAll(api, squadId) {
-  const lists = await Promise.all(TABLES.map((t) => api.select(t, { squadId: t === 'athletes' || t === 'foods' ? squadId : undefined })));
+const ID_CHUNK = 40;
+
+async function pullAll(api, squadId, role) {
+  const perAthlete = TABLES.filter((t) => t !== 'athletes' && t !== 'foods');
   const remote = emptyBase();
+  if (role === 'viewer') {
+    // The platform owner can read every squad, so ask for this squad's athletes first and then only their rows.
+    const [athletes, foods] = await Promise.all([api.select('athletes', { squadId }), api.select('foods', { squadId })]);
+    for (const r of athletes) remote.athletes[rowKey('athletes', r)] = canon('athletes', r);
+    for (const r of foods) remote.foods[rowKey('foods', r)] = canon('foods', r);
+    const ids = athletes.map((a) => a.id);
+    const chunks = [];
+    for (let i = 0; i < ids.length; i += ID_CHUNK) chunks.push(ids.slice(i, i + ID_CHUNK));
+    await Promise.all(perAthlete.map(async (t) => {
+      for (const part of await Promise.all(chunks.map((c) => api.select(t, { athleteIds: c })))) {
+        for (const r of part) remote[t][rowKey(t, r)] = canon(t, r);
+      }
+    }));
+    return remote;
+  }
+  const lists = await Promise.all(TABLES.map((t) => api.select(t, { squadId: t === 'athletes' || t === 'foods' ? squadId : undefined })));
   TABLES.forEach((t, i) => { for (const r of lists[i]) remote[t][rowKey(t, r)] = canon(t, r); });
   // Per-athlete tables are not filtered by squad server-side; keep this squad's athletes only.
   const ours = new Set(Object.keys(remote.athletes));
@@ -78,7 +96,7 @@ async function push(api, table, rows) {
  * round started), which `applyResult` uses to fold the outcome into whatever the data looks like by then.
  */
 export async function syncOnce({ api, state, data }) {
-  const remote = await pullAll(api, state.squadId);
+  const remote = await pullAll(api, state.squadId, state.role);
   const { rows: snap, invalid } = splitData(data, { squadId: state.squadId, rows: remote });
   const merged = emptyBase();
   const base = emptyBase();

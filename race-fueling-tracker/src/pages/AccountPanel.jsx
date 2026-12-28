@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { MIN_PASSWORD, friendlyAuthError } from '../lib/auth.js';
-import { ROLE_ABOUT, ROLE_LABEL, roleBadge, roleLine } from '../lib/roles.js';
+import { OWNER_VISIBILITY_NOTE, ROLE_ABOUT, ROLE_LABEL, roleBadge, roleLine } from '../lib/roles.js';
 
 const STATE_TEXT = { off: '', idle: 'Ready', pending: 'Changes waiting to sync', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline — changes are queued', error: 'Sync issue' };
 
@@ -40,6 +40,7 @@ function Invites({ account, data }) {
 function Members({ account, data }) {
   const me = account.member;
   const isAdmin = me.role === 'admin';
+  const viewer = me.role === 'viewer'; // platform owner: read only
   const [list, setList] = useState(null);
   const [link, setLink] = useState('');
   const [msg, setMsg] = useState(null);
@@ -60,7 +61,7 @@ function Members({ account, data }) {
       <ul className="plain">
         {(list ?? []).map((m) => {
           const mine = m.userId === account.session.user.id;
-          const canRemove = !mine && (isAdmin || m.role === 'athlete');
+          const canRemove = !viewer && !mine && (isAdmin || m.role === 'athlete');
           return (
             <li key={m.userId}>
               <strong>{nameOf(m)}</strong> <span className="muted small">{ROLE_LABEL[m.role]}{m.email && m.displayName ? ` · ${m.email}` : ''}{mine ? ' · you' : ''}</span>{' '}
@@ -78,7 +79,7 @@ function Members({ account, data }) {
           <p className="muted small">A coach link works once and expires in 7 days. Coaches manage athletes and targets; only admins manage coaches and the squad.</p>
         </>
       )}
-      {!isAdmin && <p className="muted small">Only an admin can invite or remove coaches.</p>}
+      {!isAdmin && !viewer && <p className="muted small">Only an admin can invite or remove coaches.</p>}
       {msg && <p className="field-error small" role="status">{msg}</p>}
     </>
   );
@@ -216,7 +217,18 @@ export default function AccountPanel({ account, squad, data, onClose }) {
     body = (
       <>
         <p className="muted small">{ROLE_ABOUT[member.role]}</p>
-        {account.v2Active ? (
+        {member.role === 'viewer' ? (
+          <>
+            <p className="small">Viewing <strong>{member.squadName || 'a squad'}</strong>, read only. {STATE_TEXT[st.state]}{st.at && <span className="muted"> · last refreshed {st.at.toLocaleTimeString()}</span>}</p>
+            {st.message && <p className="warn">{st.message}</p>}
+            <div className="data-actions">
+              <button className="btn" onClick={squad.syncNow}>Refresh</button>
+              {account.ownMember && <button className="btn" onClick={() => { account.viewSquad(''); onClose(); }}>Back to my squad</button>}
+            </div>
+            <p className="muted small">Pick another squad with the squad menu at the top of the page.</p>
+            <Members account={account} data={data} />
+          </>
+        ) : account.v2Active ? (
           <>
             <p className="small">Showing squad data. {STATE_TEXT[st.state]}{squad.pending > 0 && ` (${squad.pending} waiting)`}{st.at && <span className="muted"> · last synced {st.at.toLocaleTimeString()}</span>}</p>
             {st.message && <p className="warn">{st.message}</p>}
@@ -227,6 +239,7 @@ export default function AccountPanel({ account, squad, data, onClose }) {
             {member.role !== 'athlete' && <Invites account={account} data={data} />}
             {member.role !== 'athlete' && <Members account={account} data={data} />}
             {member.role === 'athlete' && <p className="muted small">Your coach sets your targets; you can log food, hydration and your weight.</p>}
+            <p className="muted small" data-testid="owner-note">{OWNER_VISIBILITY_NOTE}</p>
           </>
         ) : (
           <>
@@ -234,6 +247,7 @@ export default function AccountPanel({ account, squad, data, onClose }) {
             <button className="btn btn-primary" onClick={() => account.setV2Active(true)}>Use squad data</button>
           </>
         )}
+        {account.platform && member.role !== 'viewer' && <p className="muted small">You are the platform owner: use the squad menu at the top of the page to look at any squad, read only.</p>}
         <div className="data-actions">
           <button className="btn btn-danger" onClick={() => window.confirm('Sign out? Squad data cached in this browser is removed; anything not yet synced is lost.') && account.signOut()}>Sign out</button>
         </div>
