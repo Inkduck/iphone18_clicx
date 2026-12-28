@@ -2,7 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci --prefix race-fueling-tracker",
-  "buildCommand": "rm -rf vercel-dist && mkdir -p vercel-dist && cp index.html vercel-dist/ && npm run build --prefix race-fueling-tracker -- --base=/race/ --outDir ../vercel-dist/race --emptyOutDir",
+  "buildCommand": "rm -rf vercel-dist && npm run build --prefix race-fueling-tracker -- --base=/ --outDir ../vercel-dist --emptyOutDir && mkdir -p vercel-dist/queue && cp queue/index.html vercel-dist/queue/index.html",
   "outputDirectory": "vercel-dist",
-  "redirects": [{ "source": "/race", "destination": "/race/" }]
+  "redirects": [
+    { "source": "/queue", "destination": "/queue/" },
+    { "source": "/race", "destination": "/" },
+    { "source": "/race/:path*", "destination": "/" }
+  ]
 }

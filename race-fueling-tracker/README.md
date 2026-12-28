@@ -36,7 +36,7 @@ Nutrition values and suggestions are general estimates and guidance, not medical
 
 ## Vercel (optional)
 
-The repo-root `vercel.json` builds this app into `/race/` and keeps the existing queue-ticket page at `/`. Your data still stays in each visitor's own browser; nothing is synced between people.
+The repo-root `vercel.json` builds this app at the site root (https://ntc-race-fueling-tracker.vercel.app/), moves the existing queue-ticket page to `/queue/`, and redirects the old `/race` and `/race/*` links to `/`. Your data still stays in each visitor's own browser; nothing is synced between people.
 
 ## Team sync with Supabase (optional)
 
