@@ -78,7 +78,7 @@ export default function App({ account = null }) {
     [data.athletes, data.preferences.selectedAthleteId],
   );
 
-  const props = { data, update, athlete, today, go, selectAthlete, diaryDate, setDiaryDate };
+  const props = { data, update, athlete, today, go, selectAthlete, diaryDate, setDiaryDate, role: v2 ? squad.role : null };
   const needsAthlete = page !== 'athletes' && page !== 'foods' && !athlete;
 
   return (

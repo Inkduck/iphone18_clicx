@@ -1,4 +1,5 @@
 import React from 'react';
+import MacroTargets from '../components/MacroTargets.jsx';
 import { Card, Stat, TargetSummary, Progress, Badge, fmt } from '../components/ui.jsx';
 import { dayTarget, entriesFor, sumEntries, progress, phaseLabel } from '../lib/calc.js';
 import { daysBetween, formatDate, isValidISODate } from '../lib/dates.js';
@@ -65,7 +66,8 @@ export default function Dashboard({ data, athlete, today, go, selectAthlete, set
           <div><strong className="c-fat">{fmt(ov.totals.fat)}</strong><span>Fat g</span></div>
         </div>
         <MacroSplit split={ov.split} kcal={ov.totals.kcal} />
-        <p className="muted small">Carbs are the focus. Protein and fat are shown as logged totals, not targets.</p>
+        <MacroTargets data={data} athlete={athlete} date={today} />
+        <p className="muted small">Carbs are the focus. Protein and fat are logged totals; targets show only when your coach sets them.</p>
       </Card>
 
       <Card title="Upcoming races">
