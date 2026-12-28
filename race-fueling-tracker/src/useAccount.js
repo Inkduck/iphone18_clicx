@@ -83,6 +83,13 @@ export function useAccount() {
     },
     clearInvite() { try { ls()?.removeItem(INVITE_KEY); } catch { /* ignore */ } setPendingInvite(null); },
     createInvite: (athleteId) => api.createInvite(athleteId),
+    createCoachInvite: () => api.createCoachInvite(member.squadId),
+    listMembers: () => api.listMembers(member.squadId),
+    setMemberRole: (userId, role) => api.setMemberRole(member.squadId, userId, role),
+    async removeMember(userId) {
+      await api.removeMember(member.squadId, userId);
+      if (userId === session.user.id) { setV2ActiveState(false); wipeLocal(); adopt(null, session.user.id); } // you left: back to the sign-in state
+    },
     inviteLink: (token) => `${window.location.origin}${window.location.pathname}#invite=${token}`,
   };
 }

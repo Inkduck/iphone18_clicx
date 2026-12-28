@@ -7,7 +7,7 @@
 // device that has the unsent edit wins that row (other rows are unaffected).
 import { SyncError } from './sync.js';
 import { SCHEMA_VERSION } from './storage.js';
-import { TABLES, WRITABLE, assembleData, canon, rowKey, sameRow, splitData } from './v2model.js';
+import { TABLES, writableTables, assembleData, canon, rowKey, sameRow, splitData } from './v2model.js';
 
 export const V2_STATE_KEY = 'race-fueling-tracker-v2-sync';
 
@@ -34,7 +34,7 @@ export function dirtyRows(table, local, base) {
 export function pendingCount(state, data) {
   if (!state) return 0;
   const { rows } = splitData(data, { squadId: state.squadId, rows: state.base });
-  return WRITABLE[state.role].reduce((n, t) => n + dirtyRows(t, rows[t], state.base[t] ?? {}).length, 0);
+  return writableTables(state.role).reduce((n, t) => n + dirtyRows(t, rows[t], state.base[t] ?? {}).length, 0);
 }
 
 async function pullAll(api, squadId) {
@@ -89,7 +89,7 @@ export async function syncOnce({ api, state, data }) {
   for (const t of TABLES) {
     Object.assign(merged[t], remote[t]);
     Object.assign(base[t], remote[t]);
-    if (!WRITABLE[state.role].includes(t)) continue; // read-only for this role: remote always wins
+    if (!writableTables(state.role).includes(t)) continue; // read-only for this role: remote always wins
     const dirty = dirtyRows(t, snap[t], state.base[t] ?? {});
     for (const row of dirty) merged[t][rowKey(t, row)] = row; // unsent edits stay visible locally
     // Rows invalid for the database stay local but are never sent.
@@ -126,7 +126,7 @@ export function applyResult(cur, result, preferences) {
 export function loadV2State(storage = globalThis.localStorage) {
   try {
     const v = JSON.parse(storage?.getItem(V2_STATE_KEY) ?? 'null');
-    if (v?.squadId && (v.role === 'coach' || v.role === 'athlete')) return { ...v, base: { ...emptyBase(), ...(v.base ?? {}) } };
+    if (v?.squadId && ['admin', 'coach', 'athlete'].includes(v.role)) return { ...v, base: { ...emptyBase(), ...(v.base ?? {}) } };
   } catch { /* ignore */ }
   return null;
 }

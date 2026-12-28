@@ -55,6 +55,13 @@ export function createSquadApi({ url, key, auth, fetchImpl = (...a) => globalThi
       return rows.map((r) => ({ squadId: r.squad_id, role: r.role, athleteId: r.athlete_id ?? null, displayName: r.display_name ?? '', squadName: names.get(r.squad_id) ?? '' }));
     },
     createSquad: (name, displayName) => rpc('rft_create_squad', { p_name: name, p_display_name: displayName || null }),
+    createCoachInvite: (squadId) => rpc('rft_create_coach_invite', { p_squad: squadId }),
+    async listMembers(squadId) {
+      const rows = await rpc('rft_list_members', { p_squad: squadId });
+      return (rows ?? []).map((r) => ({ userId: r.out_user_id, role: r.out_role, athleteId: r.out_athlete_id ?? null, displayName: r.out_display_name ?? '', email: r.out_email ?? '' }));
+    },
+    setMemberRole: (squadId, userId, role) => rpc('rft_set_member_role', { p_squad: squadId, p_user: userId, p_role: role }),
+    removeMember: (squadId, userId) => rpc('rft_remove_member', { p_squad: squadId, p_user: userId }),
     createInvite: (athleteId) => rpc('rft_create_invite', { p_athlete: athleteId }),
     async acceptInvite(token, displayName) {
       const r = await rpc('rft_accept_invite', { p_token: token, p_display_name: displayName || null });

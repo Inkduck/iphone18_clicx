@@ -124,7 +124,7 @@ describe('squad flow end to end (fake Supabase)', () => {
     const squadId = await coach.api.createSquad('Team A', 'Coach');
     const [m] = await coach.api.memberships();
     expect(await coach.api.memberships()).toHaveLength(1);
-    expect(m).toMatchObject({ squadId, role: 'coach', squadName: 'Team A' });
+    expect(m).toMatchObject({ squadId, role: 'admin', squadName: 'Team A' }); // the creator is the squad's admin
     const cd = device(coach, m);
     cd.data = ops.saveFood(cd.data, { id: uid(), name: 'Rice', category: 'Other', servingSize: 100, servingUnit: 'g', carbs: 28, protein: 2, fat: 0, kcal: 130, sodiumMg: '', fluidMl: '', isEstimate: false });
     cd.data = ops.addAthlete(cd.data, { name: 'Ann', weightKg: 60 }, '2026-10-01');
@@ -215,6 +215,55 @@ describe('squad flow end to end (fake Supabase)', () => {
     cd.data = { ...cd.data, sweatTests: [] }; // read-only for the coach: comes back
     await cd.sync();
     expect(cd.data.sweatTests).toHaveLength(1);
+  });
+
+  it('an admin invites a second coach who can work on the same squad; coaches cannot manage coaches', async () => {
+    const { fake, coach, cd, squadId } = await setupSquad();
+    const token = await coach.api.createCoachInvite(squadId);
+    const c2 = client(fake, 'coach2@x.co');
+    const joined = await c2.api.acceptInvite(token, 'Coach Two');
+    expect(joined).toEqual({ squadId, athleteId: null });
+    const [m2] = await c2.api.memberships();
+    expect(m2).toMatchObject({ role: 'coach', athleteId: null, squadName: 'Team A' });
+    await expect(client(fake, 'eve@x.co').api.acceptInvite(token)).rejects.toMatchObject({ kind: 'rejected' }); // single use
+
+    const d2 = device(c2, m2);
+    await d2.sync();
+    expect(d2.data.athletes.map((a) => a.name).sort()).toEqual(['Ann', 'Bo']);
+    // the second coach edits a target; the admin gets it
+    d2.data = ops.updateAthlete(d2.data, d2.data.athletes[0].id, { ...d2.data.athletes[0], notes: 'from coach two' });
+    expect((await d2.sync()).errors).toEqual([]);
+    await cd.sync();
+    expect(cd.data.athletes.some((a) => a.notes === 'from coach two')).toBe(true);
+
+    const members = await c2.api.listMembers(squadId);
+    expect(members.map((x) => x.role).sort()).toEqual(['admin', 'coach']);
+    expect(members.find((x) => x.role === 'admin').email).toBe('coach@x.co');
+    await expect(c2.api.createCoachInvite(squadId)).rejects.toMatchObject({ kind: 'rejected' });
+    const adminId = members.find((x) => x.role === 'admin').userId;
+    await expect(c2.api.setMemberRole(squadId, adminId, 'coach')).rejects.toMatchObject({ kind: 'rejected' });
+    await expect(c2.api.removeMember(squadId, adminId)).rejects.toMatchObject({ kind: 'rejected' });
+  });
+
+  it('admins promote, demote and remove; the last admin stays; athletes are never promoted', async () => {
+    const { fake, coach, cd, squadId } = await setupSquad();
+    const c2 = client(fake, 'coach2@x.co');
+    await c2.api.acceptInvite(await coach.api.createCoachInvite(squadId));
+    const ids = Object.fromEntries((await coach.api.listMembers(squadId)).map((x) => [x.email, x.userId]));
+    await expect(coach.api.setMemberRole(squadId, ids['coach@x.co'], 'coach')).rejects.toThrow(/at least one admin/);
+    await expect(coach.api.removeMember(squadId, ids['coach@x.co'])).rejects.toThrow(/at least one admin/);
+    await coach.api.setMemberRole(squadId, ids['coach2@x.co'], 'admin');
+    expect((await c2.api.memberships())[0].role).toBe('admin');
+    await coach.api.setMemberRole(squadId, ids['coach@x.co'], 'coach'); // two admins: one may step down
+    await expect(coach.api.createCoachInvite(squadId)).rejects.toMatchObject({ kind: 'rejected' });
+
+    const { ath } = await joinAthlete(fake, coach, cd, 'Ann', 'ann@x.co'); // a plain coach can still invite athletes
+    const annId = ath.auth.getSession().user.id;
+    await expect(c2.api.setMemberRole(squadId, annId, 'coach')).rejects.toThrow(/only a coach or admin/);
+    await expect(ath.api.setMemberRole(squadId, annId, 'admin')).rejects.toMatchObject({ kind: 'rejected' });
+    await expect(ath.api.listMembers(squadId)).rejects.toMatchObject({ kind: 'rejected' });
+    await c2.api.removeMember(squadId, ids['coach@x.co']); // admin removes a coach
+    expect(await coach.api.memberships()).toEqual([]);
   });
 
   it('keeps edits queued while offline and sends them when back online', async () => {

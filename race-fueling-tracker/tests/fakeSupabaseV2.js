@@ -30,7 +30,10 @@ export function createFakeV2() {
     try { const c = JSON.parse(Buffer.from(token.split('.')[1], 'base64url')); return c.exp * 1000 > Date.now() ? c.sub : null; } catch { return null; }
   };
   const res = (status, v) => ({ ok: status < 400, status, json: async () => v, text: async () => (v === undefined ? '' : JSON.stringify(v)) });
-  const isCoach = (u, sq) => members.some((m) => m.user === u && m.squad === sq && m.role === 'coach');
+  const isCoach = (u, sq) => members.some((m) => m.user === u && m.squad === sq && (m.role === 'coach' || m.role === 'admin'));
+  const isAdmin = (u, sq) => members.some((m) => m.user === u && m.squad === sq && m.role === 'admin');
+  const roleOf = (u, sq) => members.find((m) => m.user === u && m.squad === sq)?.role ?? null;
+  const admins = (sq) => members.filter((m) => m.squad === sq && m.role === 'admin');
   const isMember = (u, sq) => members.some((m) => m.user === u && m.squad === sq);
   const isMe = (u, aid) => members.some((m) => m.user === u && m.athlete === aid);
   const squadOf = (aid) => tables.athletes.get(aid)?.squad_id;
@@ -67,7 +70,7 @@ export function createFakeV2() {
       const fn = path.slice(4);
       if (fn === 'rft_create_squad') {
         const id = randomUUID(); squads.set(id, { id, name: body.p_name });
-        members.push({ squad: id, user, role: 'coach', athlete: null, display_name: body.p_display_name, created_at: ++clock });
+        members.push({ squad: id, user, role: 'admin', athlete: null, display_name: body.p_display_name, created_at: ++clock });
         return res(200, id);
       }
       if (fn === 'rft_create_invite') {
@@ -76,13 +79,40 @@ export function createFakeV2() {
         if (members.some((m) => m.athlete === body.p_athlete)) return res(400, { message: 'this athlete already has a login' });
         const token = randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '');
         invites.splice(0, invites.length, ...invites.filter((i) => !(i.athlete === body.p_athlete && !i.used)));
-        invites.push({ squad: sq, athlete: body.p_athlete, hash: sha(token), used: false });
+        invites.push({ squad: sq, athlete: body.p_athlete, role: 'athlete', hash: sha(token), used: false });
         return res(200, token);
+      }
+      if (fn === 'rft_create_coach_invite') {
+        if (!isAdmin(user, body.p_squad)) return res(400, { message: 'not allowed' });
+        const token = randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '');
+        invites.push({ squad: body.p_squad, athlete: null, role: 'coach', hash: sha(token), used: false });
+        return res(200, token);
+      }
+      if (fn === 'rft_list_members') {
+        if (!isCoach(user, body.p_squad)) return res(400, { message: 'not allowed' });
+        return res(200, members.filter((m) => m.squad === body.p_squad).map((m) => ({ out_user_id: m.user, out_role: m.role, out_athlete_id: m.athlete, out_display_name: m.display_name, out_email: [...users].find(([, id]) => id === m.user)?.[0] ?? null })));
+      }
+      if (fn === 'rft_set_member_role') {
+        const cur = roleOf(body.p_user, body.p_squad);
+        if (!isAdmin(user, body.p_squad)) return res(400, { message: 'not allowed' });
+        if (!['admin', 'coach'].includes(body.p_role)) return res(400, { message: 'role must be admin or coach' });
+        if (!cur || cur === 'athlete') return res(400, { message: 'only a coach or admin can change role' });
+        if (cur === 'admin' && body.p_role === 'coach' && admins(body.p_squad).length < 2) return res(400, { message: 'a squad must keep at least one admin' });
+        members.find((m) => m.user === body.p_user && m.squad === body.p_squad).role = body.p_role;
+        return res(200, null);
+      }
+      if (fn === 'rft_remove_member') {
+        const me = roleOf(user, body.p_squad); const target = roleOf(body.p_user, body.p_squad);
+        const ok = me && target && (me === 'admin' || (me === 'coach' && (target === 'athlete' || body.p_user === user)) || (me === 'athlete' && body.p_user === user));
+        if (!ok) return res(400, { message: 'not allowed' });
+        if (target === 'admin' && admins(body.p_squad).length < 2) return res(400, { message: 'a squad must keep at least one admin' });
+        members.splice(members.findIndex((m) => m.user === body.p_user && m.squad === body.p_squad), 1);
+        return res(200, null);
       }
       if (fn === 'rft_accept_invite') {
         const inv = invites.find((i) => i.hash === sha(String(body.p_token).trim()) && !i.used);
-        if (!inv || members.some((m) => m.athlete === inv.athlete || (m.squad === inv.squad && m.user === user))) return res(400, { message: 'invalid or expired invite' });
-        members.push({ squad: inv.squad, user, role: 'athlete', athlete: inv.athlete, display_name: body.p_display_name, created_at: ++clock });
+        if (!inv || (inv.role === 'athlete' && members.some((m) => m.athlete === inv.athlete)) || members.some((m) => m.squad === inv.squad && m.user === user)) return res(400, { message: 'invalid or expired invite' });
+        members.push({ squad: inv.squad, user, role: inv.role, athlete: inv.athlete, display_name: body.p_display_name, created_at: ++clock });
         inv.used = true;
         return res(200, [{ out_squad_id: inv.squad, out_athlete_id: inv.athlete }]);
       }

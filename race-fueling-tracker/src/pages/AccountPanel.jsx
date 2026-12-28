@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+
+const ROLE_LABEL = { admin: 'Admin', coach: 'Coach', athlete: 'Athlete' };
 
 const STATE_TEXT = { off: '', idle: 'Ready', pending: 'Changes waiting to sync', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline — changes are queued', error: 'Sync issue' };
 
@@ -30,6 +32,54 @@ function Invites({ account, data }) {
         ))}
       </ul>
       {msg && <p className="small" role="status">{msg}</p>}
+    </>
+  );
+}
+
+/** Staff view of who is in the squad. Admins can invite coaches, change roles and remove people; coaches can remove athletes. */
+function Members({ account, data }) {
+  const me = account.member;
+  const isAdmin = me.role === 'admin';
+  const [list, setList] = useState(null);
+  const [link, setLink] = useState('');
+  const [msg, setMsg] = useState(null);
+  const load = useCallback(async () => {
+    try { setList(await account.listMembers()); } catch (err) { setMsg(err.message); }
+  }, [account]);
+  useEffect(() => { load(); }, [load]);
+  const act = async (fn) => { setMsg(null); try { await fn(); await load(); } catch (err) { setMsg(err.message); } };
+  const nameOf = (m) => {
+    const ath = m.athleteId && data.athletes.find((a) => a.id === m.athleteId);
+    return m.displayName || m.email || (ath ? ath.name : m.userId.slice(0, 8));
+  };
+  const copy = async (text) => { try { await navigator.clipboard.writeText(text); setMsg('Link copied.'); } catch { setMsg('Copy failed — select the link and copy it.'); } };
+  return (
+    <>
+      <h4>Members</h4>
+      {!list && <p className="muted small">Loading…</p>}
+      <ul className="plain">
+        {(list ?? []).map((m) => {
+          const mine = m.userId === account.session.user.id;
+          const canRemove = !mine && (isAdmin || m.role === 'athlete');
+          return (
+            <li key={m.userId}>
+              <strong>{nameOf(m)}</strong> <span className="muted small">{ROLE_LABEL[m.role]}{m.email && m.displayName ? ` · ${m.email}` : ''}{mine ? ' · you' : ''}</span>{' '}
+              {isAdmin && m.role === 'coach' && <button className="btn btn-small" onClick={() => act(() => account.setMemberRole(m.userId, 'admin'))}>Make admin</button>}{' '}
+              {isAdmin && m.role === 'admin' && !mine && <button className="btn btn-small" onClick={() => act(() => account.setMemberRole(m.userId, 'coach'))}>Make coach</button>}{' '}
+              {canRemove && <button className="btn btn-small btn-danger" onClick={() => window.confirm(`Remove ${nameOf(m)} from the squad?`) && act(() => account.removeMember(m.userId))}>Remove</button>}
+            </li>
+          );
+        })}
+      </ul>
+      {isAdmin && (
+        <>
+          <button className="btn" onClick={() => act(async () => setLink(account.inviteLink(await account.createCoachInvite())))}>Create coach invite link</button>
+          {link && <div className="code-row"><code>{link}</code><button className="btn btn-small" onClick={() => copy(link)}>Copy</button></div>}
+          <p className="muted small">A coach link works once and expires in 7 days. Coaches manage athletes and targets; only admins manage coaches and the squad.</p>
+        </>
+      )}
+      {!isAdmin && <p className="muted small">Only an admin can invite or remove coaches.</p>}
+      {msg && <p className="field-error small" role="status">{msg}</p>}
     </>
   );
 }
@@ -66,9 +116,9 @@ export default function AccountPanel({ account, squad, data, onClose }) {
       <>
         <p className="small">Signed in as <strong>{session.user.email}</strong>. You are not in a squad yet.</p>
         <section className="sync-box">
-          <h4>I'm an athlete</h4>
+          <h4>I have an invite</h4>
           <form onSubmit={(e) => { e.preventDefault(); run(() => account.acceptInvite(token.trim(), name), 'Joined the squad.'); }}>
-            <label className="field"><span className="field-label">Invite code (from the link your coach sent)</span>
+            <label className="field"><span className="field-label">Invite code (from the link you were sent)</span>
               <input value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} required />
             </label>
             <label className="field"><span className="field-label">Your name (optional)</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
@@ -76,7 +126,7 @@ export default function AccountPanel({ account, squad, data, onClose }) {
           </form>
         </section>
         <section className="sync-box">
-          <h4>I'm a coach</h4>
+          <h4>Start a new squad (you become its admin)</h4>
           <form onSubmit={(e) => { e.preventDefault(); run(() => account.createSquad(squadName(), name), 'Squad created.'); }}>
             <label className="field"><span className="field-label">Squad name</span><input id="squad-name" maxLength={80} required /></label>
             <button className="btn" type="submit" disabled={busy}>Create squad</button>
@@ -88,7 +138,7 @@ export default function AccountPanel({ account, squad, data, onClose }) {
     const st = squad.status;
     body = (
       <>
-        <p className="small">Signed in as <strong>{session.user.email}</strong> · {member.role === 'coach' ? 'Coach' : 'Athlete'} of <strong>{member.squadName || 'your squad'}</strong></p>
+        <p className="small">Signed in as <strong>{session.user.email}</strong> · {ROLE_LABEL[member.role]} of <strong>{member.squadName || 'your squad'}</strong></p>
         {account.v2Active ? (
           <>
             <p className="small">Showing squad data. {STATE_TEXT[st.state]}{squad.pending > 0 && ` (${squad.pending} waiting)`}{st.at && <span className="muted"> · last synced {st.at.toLocaleTimeString()}</span>}</p>
@@ -97,7 +147,8 @@ export default function AccountPanel({ account, squad, data, onClose }) {
               <button className="btn" onClick={squad.syncNow}>Sync now</button>
               <button className="btn" onClick={() => window.confirm('Go back to the old team-code data in this browser? Your squad data stays in your account.') && account.setV2Active(false)}>Back to team-code data</button>
             </div>
-            {member.role === 'coach' && <Invites account={account} data={data} />}
+            {member.role !== 'athlete' && <Invites account={account} data={data} />}
+            {member.role !== 'athlete' && <Members account={account} data={data} />}
             {member.role === 'athlete' && <p className="muted small">Your coach sets your targets; you can log food, hydration and your weight.</p>}
           </>
         ) : (

@@ -12,6 +12,8 @@ export const WRITABLE = {
   coach: ['athletes', 'foods', 'day_plans', 'race_plans', 'weights'],
   athlete: ['race_actuals', 'log_entries', 'hydration', 'sweat_tests', 'weights'],
 };
+/** Admins have every coach power, so for syncing they are coaches. */
+export const writableTables = (role) => WRITABLE[role === 'athlete' ? 'athlete' : 'coach'];
 const COLS = {
   athletes: ['id', 'squad_id', 'data', 'deleted'], foods: ['id', 'squad_id', 'data', 'deleted'],
   day_plans: ['athlete_id', 'day', 'data', 'deleted'], race_plans: ['athlete_id', 'data', 'deleted'],

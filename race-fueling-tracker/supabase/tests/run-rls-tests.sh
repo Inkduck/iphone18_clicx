@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs supabase/schema-v2.sql plus supabase/tests/rls.test.sql on a throwaway local PostgreSQL.
+# Runs supabase/schema-v2.sql, then schema-v3.sql, with their access tests on a throwaway local PostgreSQL.
 # Needs the PostgreSQL server binaries (initdb, pg_ctl, psql). No Supabase account required.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -20,3 +20,19 @@ $psql -d rft -f "$here/../schema-v2.sql"
 echo "schema applied; applying it a second time to prove it is re-runnable"
 $psql -d rft -f "$here/../schema-v2.sql"
 $psql -d rft -f "$here/rls.test.sql" >/dev/null
+echo "--- v2 tests passed. Now: a squad made under v2, migrated by schema-v3.sql, then the admin-role tests"
+$psql -d postgres -c "create database rft3" >/dev/null
+$psql -d rft3 -f "$here/harness.sql" >/dev/null
+$psql -d rft3 -f "$here/../schema-v2.sql" >/dev/null
+$psql -d rft3 -f "$here/rls-v3-pre.sql" >/dev/null
+$psql -d rft3 -f "$here/../schema-v3.sql"
+echo "v3 applied; applying it a second time to prove it is re-runnable"
+$psql -d rft3 -f "$here/../schema-v3.sql"
+$psql -d rft3 -f "$here/rls-v3.test.sql" >/dev/null
+echo "--- admin tests passed. Now: the original v2 tests against v2 + v3 (nothing may regress)"
+$psql -d postgres -c "create database rft3b" >/dev/null
+$psql -d rft3b -f "$here/harness.sql" >/dev/null
+$psql -d rft3b -f "$here/../schema-v2.sql" >/dev/null
+$psql -d rft3b -f "$here/../schema-v3.sql" >/dev/null
+$psql -d rft3b -f "$here/rls.test.sql" >/dev/null
+echo "ALL RLS TESTS PASSED (v2, v3 migration + admin role, v2 on top of v3)"
