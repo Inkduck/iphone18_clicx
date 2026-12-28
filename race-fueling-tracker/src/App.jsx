@@ -12,6 +12,7 @@ import DataPanel from './pages/DataPanel.jsx';
 import { useTeamSync } from './useTeamSync.js';
 import { useSquadSync } from './useSquadSync.js';
 import AccountPanel from './pages/AccountPanel.jsx';
+import { roleBadge } from './lib/roles.js';
 
 const SYNC_LABEL = { off: '', idle: 'Team sync', pending: 'Saving…', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline', error: 'Sync issue' };
 
@@ -107,7 +108,7 @@ export default function App({ account = null }) {
             aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}>
             {theme === 'dark' ? '☀' : '☾'}
           </button>
-          {account?.configured && <button className="btn btn-ghost" onClick={() => setShowAccount(true)} title="Sign in, squad and invites">{account.session ? "Account" : "Sign in"}</button>}
+          {account?.configured && <button className="btn btn-ghost" onClick={() => setShowAccount(true)} title="Sign in, squad and invites">{account.session ? 'Account' : 'Sign in'}{roleBadge(account.session, account.member) && <span className={`role-badge role-${roleBadge(account.session, account.member).kind}`}>{roleBadge(account.session, account.member).text}</span>}</button>}
           <button className="btn btn-ghost" onClick={() => setShowData(true)} title="Team sync, backup, import & reset">Data</button>
         </div>
         <nav className="nav">
