@@ -1,0 +1,136 @@
+// In-memory stand-in for Supabase Auth + the schema-v2 tables, RPCs and their access rules
+// (a hand-written approximation of supabase/schema-v2.sql; the real rules are tested by npm run test:rls).
+import { createHash, randomUUID } from 'node:crypto';
+
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PK = { athletes: ['id'], foods: ['id'], day_plans: ['athlete_id', 'day'], race_plans: ['athlete_id'], race_actuals: ['athlete_id'], log_entries: ['id'], hydration: ['athlete_id', 'day'], sweat_tests: ['id'], weights: ['athlete_id', 'day'] };
+const COACH_W = ['athletes', 'foods', 'day_plans', 'race_plans', 'weights'];
+const ATH_W = ['race_actuals', 'log_entries', 'hydration', 'sweat_tests', 'weights'];
+const KEY = 'anon-key';
+
+export function createFakeV2() {
+  const users = new Map(); // email -> id
+  const refresh = new Map(); // refresh token -> user
+  const squads = new Map(); const members = []; const invites = []; const tables = {};
+  for (const t of Object.keys(PK)) tables[t] = new Map();
+  let offline = false; let tokenTtl = 3600; let seq = 0; let clock = 0;
+  const log = { rest: [] };
+  const key = (t, r) => PK[t].map((c) => r[c]).join('|');
+  const issue = (email) => {
+    if (!users.has(email)) users.set(email, randomUUID());
+    const id = users.get(email);
+    const now = Math.floor(Date.now() / 1000);
+    const access = `${b64({ alg: 'HS256' })}.${b64({ sub: id, email, exp: now + tokenTtl })}.sig`;
+    const rt = `rt-${++seq}`;
+    refresh.set(rt, email);
+    return { access_token: access, refresh_token: rt, expires_in: tokenTtl, token_type: 'bearer' };
+  };
+  const uidOf = (token) => {
+    try { const c = JSON.parse(Buffer.from(token.split('.')[1], 'base64url')); return c.exp * 1000 > Date.now() ? c.sub : null; } catch { return null; }
+  };
+  const res = (status, v) => ({ ok: status < 400, status, json: async () => v, text: async () => (v === undefined ? '' : JSON.stringify(v)) });
+  const isCoach = (u, sq) => members.some((m) => m.user === u && m.squad === sq && m.role === 'coach');
+  const isMember = (u, sq) => members.some((m) => m.user === u && m.squad === sq);
+  const isMe = (u, aid) => members.some((m) => m.user === u && m.athlete === aid);
+  const squadOf = (aid) => tables.athletes.get(aid)?.squad_id;
+  const canRead = (u, aid) => isMe(u, aid) || isCoach(u, squadOf(aid));
+  const sha = (s) => createHash('sha256').update(s).digest('hex');
+  const hasUnique = (r) => r.deleted === undefined || typeof r.deleted === 'boolean';
+
+  const visible = (u, t, r) => (t === 'athletes' ? isCoach(u, r.squad_id) || isMe(u, r.id) : t === 'foods' ? isMember(u, r.squad_id) : canRead(u, r.athlete_id));
+
+  async function fetchImpl(url, init = {}) {
+    if (offline) throw new TypeError('Failed to fetch');
+    const u = new URL(url);
+    const h = init.headers ?? {};
+    if (h.apikey !== KEY) return res(401, { message: 'Invalid API key' });
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    if (u.pathname.startsWith('/auth/v1/')) {
+      const p = u.pathname.slice(9);
+      if (p === 'otp') { fake.lastLink = { email: body.email, redirectTo: u.searchParams.get('redirect_to') }; return res(200, {}); }
+      if (p === 'token') {
+        const email = refresh.get(body.refresh_token);
+        if (!email) return res(400, { error: 'invalid_grant', error_description: 'Invalid Refresh Token' });
+        refresh.delete(body.refresh_token);
+        return res(200, issue(email));
+      }
+      if (p === 'logout') return res(204);
+      return res(404, {});
+    }
+    const user = (h.Authorization ?? '').startsWith('Bearer ') ? uidOf(h.Authorization.slice(7)) : null;
+    if (!user) return res(401, { message: 'JWT expired' });
+    const path = u.pathname.replace('/rest/v1/', '');
+    log.rest.push(`${init.method ?? 'GET'} ${path}`);
+
+    if (path.startsWith('rpc/')) {
+      const fn = path.slice(4);
+      if (fn === 'rft_create_squad') {
+        const id = randomUUID(); squads.set(id, { id, name: body.p_name });
+        members.push({ squad: id, user, role: 'coach', athlete: null, display_name: body.p_display_name, created_at: ++clock });
+        return res(200, id);
+      }
+      if (fn === 'rft_create_invite') {
+        const sq = squadOf(body.p_athlete);
+        if (!sq || !isCoach(user, sq)) return res(400, { message: 'not allowed' });
+        if (members.some((m) => m.athlete === body.p_athlete)) return res(400, { message: 'this athlete already has a login' });
+        const token = randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '');
+        invites.splice(0, invites.length, ...invites.filter((i) => !(i.athlete === body.p_athlete && !i.used)));
+        invites.push({ squad: sq, athlete: body.p_athlete, hash: sha(token), used: false });
+        return res(200, token);
+      }
+      if (fn === 'rft_accept_invite') {
+        const inv = invites.find((i) => i.hash === sha(String(body.p_token).trim()) && !i.used);
+        if (!inv || members.some((m) => m.athlete === inv.athlete || (m.squad === inv.squad && m.user === user))) return res(400, { message: 'invalid or expired invite' });
+        members.push({ squad: inv.squad, user, role: 'athlete', athlete: inv.athlete, display_name: body.p_display_name, created_at: ++clock });
+        inv.used = true;
+        return res(200, [{ out_squad_id: inv.squad, out_athlete_id: inv.athlete }]);
+      }
+      return res(404, {});
+    }
+    if (path === 'rft_members') {
+      const mine = members.filter((m) => m.user === user || isCoach(user, m.squad));
+      const only = u.searchParams.get('user_id')?.replace('eq.', '');
+      return res(200, mine.filter((m) => !only || m.user === only).map((m) => ({ squad_id: m.squad, role: m.role, athlete_id: m.athlete, display_name: m.display_name })));
+    }
+    if (path === 'rft_squads') {
+      const ids = (u.searchParams.get('id') ?? '').replace(/^in\.\(|\)$/g, '').split(',');
+      return res(200, [...squads.values()].filter((s) => ids.includes(s.id) && isMember(user, s.id)));
+    }
+    const t = path.replace('rft_', '');
+    if (!tables[t]) return res(404, { message: 'no such table' });
+    if ((init.method ?? 'GET') === 'GET') {
+      const sq = u.searchParams.get('squad_id')?.replace('eq.', '');
+      const rows = [...tables[t].values()].filter((r) => visible(user, t, r) && (!sq || r.squad_id === sq));
+      const off = Number(u.searchParams.get('offset') ?? 0); const lim = Number(u.searchParams.get('limit') ?? 1000);
+      return res(200, structuredClone(rows.slice(off, off + lim)));
+    }
+    // upsert: all-or-nothing
+    const rows = body;
+    for (const r of rows) {
+      if (!hasUnique(r)) return res(400, { message: 'bad row' });
+      for (const c of ['id', 'athlete_id', 'squad_id']) if (c in r && !UUID.test(r[c])) return res(400, { code: '22P02', message: `invalid input syntax for type uuid: "${r[c]}"` });
+      if ('day' in r && !/^\d{4}-\d{2}-\d{2}$/.test(r.day)) return res(400, { code: '22007', message: 'invalid date' });
+      if (t === 'weights' && r.kg !== null && !(r.kg >= 25 && r.kg <= 250)) return res(400, { code: '23514', message: 'weights check violated' });
+      const sq = t === 'athletes' || t === 'foods' ? r.squad_id : squadOf(r.athlete_id);
+      const role = isCoach(user, sq) ? 'coach' : isMember(user, sq) ? 'athlete' : null;
+      const allowed = (role === 'coach' && COACH_W.includes(t)) || (role === 'athlete' && ATH_W.includes(t) && isMe(user, r.athlete_id)) || (t === 'weights' && role && canRead(user, r.athlete_id));
+      if (!allowed) return res(403, { code: '42501', message: `new row violates row-level security policy for table "rft_${t}"` });
+      if (t !== 'athletes' && t !== 'foods' && !tables.athletes.has(r.athlete_id)) return res(409, { code: '23503', message: 'foreign key' });
+    }
+    for (const r of rows) tables[t].set(key(t, r), { ...tables[t].get(key(t, r)), ...structuredClone(r), updated_at: new Date().toISOString() });
+    return res(201);
+  }
+
+  const fake = {
+    fetchImpl, tables, members, log, lastLink: null,
+    setOffline: (v) => { offline = v; },
+    setTokenTtl: (s) => { tokenTtl = s; },
+    /** What the browser sees after clicking the emailed link. */
+    magicHash(email) {
+      const t = issue(email.toLowerCase());
+      return `#access_token=${t.access_token}&expires_in=${t.expires_in}&refresh_token=${t.refresh_token}&token_type=bearer&type=magiclink`;
+    },
+  };
+  return fake;
+}

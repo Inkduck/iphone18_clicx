@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { loadData, saveData } from './lib/storage.js';
+import { loadData, saveData, emptyData, STORAGE_KEY, STORAGE_KEY_V2 } from './lib/storage.js';
 import { todayISO } from './lib/dates.js';
 import Dashboard from './pages/Dashboard.jsx';
 import Athletes from './pages/Athletes.jsx';
@@ -10,6 +10,8 @@ import SweatTest from './pages/SweatTest.jsx';
 import FoodDatabase from './pages/FoodDatabase.jsx';
 import DataPanel from './pages/DataPanel.jsx';
 import { useTeamSync } from './useTeamSync.js';
+import { useSquadSync } from './useSquadSync.js';
+import AccountPanel from './pages/AccountPanel.jsx';
 
 const SYNC_LABEL = { off: '', idle: 'Team sync', pending: 'Saving…', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline', error: 'Sync issue' };
 
@@ -23,12 +25,15 @@ const NAV = [
   { key: 'foods', label: 'Food Database', short: 'Foods', icon: '▦' },
 ];
 
-export default function App() {
-  const [data, setData] = useState(() => loadData());
+export default function App({ account = null }) {
+  const v2 = !!account?.v2Active;
+  const [data, setData] = useState(() => (v2 ? loadData(localStorage, STORAGE_KEY_V2, emptyData) : loadData()));
+  const [showAccount, setShowAccount] = useState(() => !!account?.pendingInvite);
   const [saveError, setSaveError] = useState('');
   const [showData, setShowData] = useState(false);
   const [diaryDate, setDiaryDate] = useState(todayISO);
   const [joinCode, setJoinCode] = useState('');
+  useEffect(() => { if (account?.pendingInvite || account?.authError) setShowAccount(true); }, [account?.pendingInvite, account?.authError]);
   const [theme, setTheme] = useState(() => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'));
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -36,7 +41,8 @@ export default function App() {
     try { localStorage.setItem('race-fueling-tracker-theme', theme); } catch { /* per-device convenience only */ }
   }, [theme]);
   const today = todayISO();
-  const sync = useTeamSync(data, setData);
+  const sync = useTeamSync(data, setData, !v2);
+  const squad = useSquadSync(account, data, setData);
 
   // Shared join link: #team=CODE opens the Data panel with the code filled in.
   useEffect(() => {
@@ -51,12 +57,12 @@ export default function App() {
 
   useEffect(() => {
     try {
-      saveData(data);
+      if (v2) saveData(data, localStorage, STORAGE_KEY_V2); else saveData(data);
       setSaveError('');
     } catch (err) {
       setSaveError(`Could not save to browser storage: ${err.message}`);
     }
-  }, [data]);
+  }, [data, v2]);
 
   const update = useCallback((fn) => setData((d) => fn(d)), []);
   const page = NAV.some((n) => n.key === data.preferences.page) ? data.preferences.page : 'dashboard';
@@ -87,6 +93,11 @@ export default function App() {
               {data.athletes.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           )}
+          {v2 && (
+            <button className={`sync-pill sync-${squad.status.state}`} onClick={() => setShowAccount(true)} title={squad.status.message || 'Squad sync status'}>
+              <span className="sync-dot" aria-hidden />{squad.pending > 0 && squad.status.state !== 'syncing' ? `${squad.pending} queued` : SYNC_LABEL[squad.status.state] || 'Squad'}
+            </button>
+          )}
           {sync.meta && (
             <button className={`sync-pill sync-${sync.status.state}`} onClick={() => setShowData(true)} title={sync.status.message || 'Team sync status'}>
               <span className="sync-dot" aria-hidden />{SYNC_LABEL[sync.status.state]}
@@ -96,6 +107,7 @@ export default function App() {
             aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}>
             {theme === 'dark' ? '☀' : '☾'}
           </button>
+          {account?.configured && <button className="btn btn-ghost" onClick={() => setShowAccount(true)} title="Sign in, squad and invites">{account.session ? "Account" : "Sign in"}</button>}
           <button className="btn btn-ghost" onClick={() => setShowData(true)} title="Team sync, backup, import & reset">Data</button>
         </div>
         <nav className="nav">
@@ -136,7 +148,8 @@ export default function App() {
         </footer>
       </main>
 
-      {showData && <DataPanel data={data} setData={setData} sync={sync} initialJoinCode={joinCode} onClose={() => { setShowData(false); setJoinCode(''); }} />}
+      {showAccount && account && <AccountPanel account={account} squad={squad} data={data} onClose={() => setShowAccount(false)} />}
+      {showData && <DataPanel data={data} setData={setData} sync={sync} accountMode={v2} initialJoinCode={joinCode} onClose={() => { setShowData(false); setJoinCode(''); }} />}
     </div>
   );
 }

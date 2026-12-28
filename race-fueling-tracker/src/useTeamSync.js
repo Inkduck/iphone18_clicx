@@ -10,9 +10,10 @@ const PUSH_DELAY_MS = 1500;
 const POLL_MS = 20000;
 
 /** Background team sync: pushes local edits shortly after they happen and polls for teammates' edits. */
-export function useTeamSync(data, setData) {
-  const api = useMemo(() => (syncConfigured() ? createApi({ url: SUPABASE_URL, key: SUPABASE_ANON_KEY }) : null), []);
-  const [meta, setMetaState] = useState(() => loadSyncMeta());
+export function useTeamSync(data, setData, enabled = true) {
+  const api = useMemo(() => (enabled && syncConfigured() ? createApi({ url: SUPABASE_URL, key: SUPABASE_ANON_KEY }) : null), []);
+  // In account mode the team-code sync stays off and its saved settings are left untouched.
+  const [meta, setMetaState] = useState(() => (enabled ? loadSyncMeta() : null));
   const [status, setStatus] = useState({ state: meta ? 'idle' : 'off', message: '', at: null });
   const dataRef = useRef(data);
   const metaRef = useRef(meta);

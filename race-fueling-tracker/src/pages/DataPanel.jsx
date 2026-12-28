@@ -86,7 +86,7 @@ function TeamSync({ sync, initialJoinCode }) {
   );
 }
 
-export default function DataPanel({ data, setData, sync, initialJoinCode, onClose }) {
+export default function DataPanel({ data, setData, sync, accountMode = false, initialJoinCode, onClose }) {
   const teamNote = sync?.meta ? ' Team sync is on, so this also changes the data for everyone on the team.' : '';
   const fileRef = useRef(null);
   const [msg, setMsg] = useState(null);
@@ -117,18 +117,20 @@ export default function DataPanel({ data, setData, sync, initialJoinCode, onClos
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-label="Data and backup" onClick={(e) => e.stopPropagation()}>
         <header className="card-head"><h2>Data & backup</h2><button className="btn btn-ghost" onClick={onClose} aria-label="Close">✕</button></header>
-        <TeamSync sync={sync} initialJoinCode={initialJoinCode} />
+        {accountMode
+          ? <p className="info">You are using squad data (account). Importing old data and resetting are disabled here; moving old data into a squad comes in a later step.</p>
+          : <TeamSync sync={sync} initialJoinCode={initialJoinCode} />}
         <p className="info">{sync?.meta
           ? 'Data is kept in this browser and synced with the team through Supabase. Export occasionally to keep an offline backup.'
           : 'All data is stored locally in this browser (localStorage). It is not synchronised to other devices or browsers, and clearing site data will erase it. Export regularly to keep a backup.'}</p>
         <div className="data-actions">
           <button className="btn btn-primary" onClick={() => download(`race-fueling-backup-${todayISO()}.json`, exportJSON(data))}>Export all data (JSON)</button>
-          <button className="btn" onClick={() => fileRef.current?.click()}>Import data (JSON)</button>
+          <button className="btn" disabled={accountMode} onClick={() => fileRef.current?.click()}>Import data (JSON)</button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onFile} data-testid="import-file" />
           <button className="btn" onClick={() => download(`food-logs-${todayISO()}.csv`, foodLogCSV(data), 'text/csv')} disabled={data.diary.length === 0}>
             Export food logs (CSV)
           </button>
-          <button className="btn btn-danger" onClick={reset}>Reset demo data</button>
+          <button className="btn btn-danger" disabled={accountMode} onClick={reset}>Reset demo data</button>
         </div>
         {msg && <pre className={msg.ok ? 'ok' : 'field-error'} role="status">{msg.text}</pre>}
         <p className="muted small">Schema version {data.version} · {data.athletes.length} athletes · {data.foods.length} foods · {data.diary.length} diary entries · {data.hydration.length} hydration logs</p>

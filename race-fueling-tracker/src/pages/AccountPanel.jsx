@@ -1,0 +1,129 @@
+import React, { useEffect, useState } from 'react';
+
+const STATE_TEXT = { off: '', idle: 'Ready', pending: 'Changes waiting to sync', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline — changes are queued', error: 'Sync issue' };
+
+function Invites({ account, data }) {
+  const [links, setLinks] = useState({});
+  const [msg, setMsg] = useState(null);
+  const make = async (a) => {
+    setMsg(null);
+    try {
+      const token = await account.createInvite(a.id);
+      setLinks((l) => ({ ...l, [a.id]: account.inviteLink(token) }));
+    } catch (err) { setMsg(err.message); }
+  };
+  const copy = async (text) => { try { await navigator.clipboard.writeText(text); setMsg('Link copied.'); } catch { setMsg('Copy failed — select the link and copy it.'); } };
+  return (
+    <>
+      <h4>Invite athletes</h4>
+      <p className="muted small">Each link works once and expires in 7 days. Creating a new link replaces the old one.</p>
+      {data.athletes.length === 0 && <p className="muted small">Add an athlete first (Athletes page), then come back to invite them.</p>}
+      <ul className="plain">
+        {data.athletes.map((a) => (
+          <li key={a.id}>
+            <strong>{a.name}</strong>{' '}
+            <button className="btn btn-small" onClick={() => make(a)}>Create invite link</button>
+            {links[a.id] && (
+              <div className="code-row"><code>{links[a.id]}</code><button className="btn btn-small" onClick={() => copy(links[a.id])}>Copy</button></div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {msg && <p className="small" role="status">{msg}</p>}
+    </>
+  );
+}
+
+export default function AccountPanel({ account, squad, data, onClose }) {
+  const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [token, setToken] = useState(account.pendingInvite ?? '');
+  useEffect(() => { if (account.pendingInvite) setToken(account.pendingInvite); }, [account.pendingInvite]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const run = async (fn, okText) => {
+    setBusy(true); setMsg(null);
+    try { await fn(); if (okText) setMsg({ ok: true, text: okText }); } catch (err) { setMsg({ ok: false, text: err.message }); } finally { setBusy(false); }
+  };
+  const { session, member } = account;
+
+  let body;
+  if (!account.configured) {
+    body = <p className="muted small">Accounts are not configured in this build.</p>;
+  } else if (!session) {
+    body = (
+      <form onSubmit={(e) => { e.preventDefault(); run(() => account.sendLink(email), 'Check your email and open the sign-in link on this device.'); }}>
+        <p className="small">Sign in with your email. We send a one-time link; no password.</p>
+        {account.pendingInvite && <p className="ok small">You opened an invite link. Sign in, then accept it.</p>}
+        <label className="field"><span className="field-label">Email</span>
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+        </label>
+        <button className="btn btn-primary" type="submit" disabled={busy}>Email me a sign-in link</button>
+      </form>
+    );
+  } else if (!member) {
+    body = (
+      <>
+        <p className="small">Signed in as <strong>{session.user.email}</strong>. You are not in a squad yet.</p>
+        <section className="sync-box">
+          <h4>I'm an athlete</h4>
+          <form onSubmit={(e) => { e.preventDefault(); run(() => account.acceptInvite(token.trim(), name), 'Joined the squad.'); }}>
+            <label className="field"><span className="field-label">Invite code (from the link your coach sent)</span>
+              <input value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} required />
+            </label>
+            <label className="field"><span className="field-label">Your name (optional)</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
+            <button className="btn btn-primary" type="submit" disabled={busy}>Join with invite</button>
+          </form>
+        </section>
+        <section className="sync-box">
+          <h4>I'm a coach</h4>
+          <form onSubmit={(e) => { e.preventDefault(); run(() => account.createSquad(squadName(), name), 'Squad created.'); }}>
+            <label className="field"><span className="field-label">Squad name</span><input id="squad-name" maxLength={80} required /></label>
+            <button className="btn" type="submit" disabled={busy}>Create squad</button>
+          </form>
+        </section>
+      </>
+    );
+  } else {
+    const st = squad.status;
+    body = (
+      <>
+        <p className="small">Signed in as <strong>{session.user.email}</strong> · {member.role === 'coach' ? 'Coach' : 'Athlete'} of <strong>{member.squadName || 'your squad'}</strong></p>
+        {account.v2Active ? (
+          <>
+            <p className="small">Showing squad data. {STATE_TEXT[st.state]}{squad.pending > 0 && ` (${squad.pending} waiting)`}{st.at && <span className="muted"> · last synced {st.at.toLocaleTimeString()}</span>}</p>
+            {st.message && <p className="warn">{st.message}</p>}
+            <div className="data-actions">
+              <button className="btn" onClick={squad.syncNow}>Sync now</button>
+              <button className="btn" onClick={() => window.confirm('Go back to the old team-code data in this browser? Your squad data stays in your account.') && account.setV2Active(false)}>Back to team-code data</button>
+            </div>
+            {member.role === 'coach' && <Invites account={account} data={data} />}
+            {member.role === 'athlete' && <p className="muted small">Your coach sets your targets; you can log food, hydration and your weight.</p>}
+          </>
+        ) : (
+          <>
+            <p className="small">Switch this browser to your squad data. The old team-code data is kept and not changed.</p>
+            <button className="btn btn-primary" onClick={() => account.setV2Active(true)}>Use squad data</button>
+          </>
+        )}
+        <div className="data-actions">
+          <button className="btn btn-danger" onClick={() => window.confirm('Sign out? Squad data cached in this browser is removed; anything not yet synced is lost.') && account.signOut()}>Sign out</button>
+        </div>
+      </>
+    );
+  }
+
+  // Accept-invite shortcut: when signed in with a pending invite and no squad, the form above is prefilled.
+  function squadName() { return document.getElementById('squad-name')?.value ?? ''; }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="Account" onClick={(e) => e.stopPropagation()}>
+        <header className="card-head"><h2>Account</h2><button className="btn btn-ghost" onClick={onClose} aria-label="Close">✕</button></header>
+        {account.authError && <p className="field-error">{account.authError}</p>}
+        {body}
+        {msg && <p className={msg.ok ? 'ok small' : 'field-error'} role="status">{msg.text}</p>}
+      </div>
+    </div>
+  );
+}
