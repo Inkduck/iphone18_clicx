@@ -7,7 +7,7 @@ import { entriesFor, macroTargets, sumEntries } from '../lib/calc.js';
  * target is set. Informational only: no warnings and no "make up the difference" messages.
  */
 export default function MacroTargets({ data, athlete, date }) {
-  const targets = macroTargets(athlete, date);
+  const targets = macroTargets(athlete, date, data.dayPlans?.[athlete.id]?.[date]);
   if (targets.length === 0) return null;
   const totals = sumEntries(entriesFor(data, athlete.id, date));
   return (
@@ -19,7 +19,7 @@ export default function MacroTargets({ data, athlete, date }) {
         return (
           <div className="macro-row" key={m.key}>
             <div className="macro-head">
-              <strong>{m.label}</strong>
+              <strong>{m.label}</strong>{m.source === 'day' && <span className="muted small"> · set for this day</span>}
               <span className="small">
                 {fmt(eaten)} g{m.targetG != null ? <> of {fmt(m.targetG)} g · {pct}%</> : <span className="muted"> · add body weight to see the gram target ({fmt(m.gPerKg, 1)} g/kg)</span>}
               </span>

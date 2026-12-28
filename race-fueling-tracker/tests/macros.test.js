@@ -30,14 +30,14 @@ describe('protein / fat targets', () => {
     const a = d.athletes[0]; // 72 kg
     d = withTargets(d, a.id, { proteinGPerKg: 1.6 });
     const t = macroTargets(d.athletes[0], TODAY);
-    expect(t).toEqual([{ key: 'protein', label: 'Protein', gPerKg: 1.6, weightValid: true, targetG: 115 }]);
+    expect(t).toEqual([{ key: 'protein', label: 'Protein', gPerKg: 1.6, source: 'profile', weightValid: true, targetG: 115 }]);
     d = withTargets(d, a.id, { fatGPerKg: 1 });
     expect(macroTargets(d.athletes[0], TODAY).map((m) => [m.key, m.targetG])).toEqual([['protein', 115], ['fat', 72]]);
   });
 
   it('has no gram target without a valid weight, and rejects silly values', () => {
     const a = { id: 'x', proteinGPerKg: 1.6, fatGPerKg: '', weightKg: '', weightHistory: [] };
-    expect(macroTargets(a, TODAY)).toEqual([{ key: 'protein', label: 'Protein', gPerKg: 1.6, weightValid: false, targetG: null }]);
+    expect(macroTargets(a, TODAY)).toEqual([{ key: 'protein', label: 'Protein', gPerKg: 1.6, source: 'profile', weightValid: false, targetG: null }]);
     for (const bad of ['', 0, -1, 9, 'abc', null]) expect(isValidMacroGPerKg(bad, 4)).toBe(false);
     expect(isValidMacroGPerKg(1.8, 4)).toBe(true);
     expect(isValidMacroGPerKg(3.1, 3)).toBe(false);
