@@ -3,6 +3,8 @@ import { Card, Field, Badge, fmt } from '../components/ui.jsx';
 import FoodPicker from '../components/FoodPicker.jsx';
 import * as ops from '../lib/ops.js';
 import { formatDate } from '../lib/dates.js';
+import FoodImport from '../components/FoodImport.jsx';
+import { STARTER_FOODS, starterFoodRecords } from '../lib/starterFoods.js';
 
 const CATEGORIES = ['Grains', 'Fruit', 'Vegetables', 'Dairy', 'Protein', 'Snacks', 'Drinks', 'Sports nutrition', 'Other'];
 const NUM_FIELDS = ['servingSize', 'carbs', 'protein', 'fat', 'kcal', 'sodiumMg', 'fluidMl'];
@@ -63,7 +65,9 @@ function FoodForm({ initial, onSave, onCancel }) {
   );
 }
 
-export default function FoodDatabase({ data, update, athlete, diaryDate }) {
+export default function FoodDatabase({ data, update, athlete, diaryDate, role = null }) {
+  const canEdit = role !== 'athlete'; // account mode: the food library belongs to the coach
+  const [importing, setImporting] = useState(false);
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState(null); // food id | 'new'
   const [logging, setLogging] = useState(null); // food id
@@ -76,20 +80,53 @@ export default function FoodDatabase({ data, update, athlete, diaryDate }) {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [data.foods, q]);
 
+  const missingStarter = useMemo(() => ops.addFoods({ foods: data.foods }, STARTER_FOODS).added, [data.foods]);
+  const addStarter = () => {
+    const list = starterFoodRecords();
+    const r = ops.addFoods({ foods: data.foods }, list);
+    update((d) => ops.addFoods(d, list).data);
+    setMsg(`Added ${r.added} starter food${r.added === 1 ? '' : 's'}${r.skipped ? `, skipped ${r.skipped} already in the database` : ''}. Values are estimates: check them against your athletes' portions.`);
+  };
+  const runImport = (list, counts) => {
+    const r = ops.addFoods({ foods: data.foods }, list);
+    update((d) => ops.addFoods(d, list).data);
+    setImporting(false);
+    setMsg(`Imported ${r.added} food${r.added === 1 ? '' : 's'}${counts.skip + r.skipped ? `, skipped ${counts.skip + r.skipped} already present` : ''}${counts.error ? `, ${counts.error} row${counts.error === 1 ? '' : 's'} with errors not imported` : ''}.`);
+  };
+
   const save = (food) => { update((d) => ops.saveFood(d, food)); setEditing(null); };
   const del = (f) => window.confirm(`Delete "${f.name}" from the food database? Existing diary entries are kept.`) && update((d) => ops.deleteFood(d, f.id));
 
   return (
     <div className="page">
-      <Card title={`Food database (${data.foods.length})`} actions={editing !== 'new' && <button className="btn btn-primary btn-small" onClick={() => setEditing('new')}>+ Add food</button>}>
+      <Card title={`Food database (${data.foods.length})`} actions={canEdit && editing !== 'new' && <button className="btn btn-primary btn-small" onClick={() => setEditing('new')}>+ Add food</button>}>
         <p className="muted small">Default items are generic, illustrative estimates — not values for any specific brand. Check product labels and edit as needed.</p>
+        {!canEdit && <p className="muted small">Your coach manages this food library. You can search it and see the values.</p>}
         {editing === 'new' && <FoodForm initial={blank} onSave={save} onCancel={() => setEditing(null)} />}
         <Field label="Search by name or category"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" /></Field>
         {msg && <p className="ok small" role="status">{msg}</p>}
       </Card>
 
+      {canEdit && (
+        <Card title="Starter foods and CSV import" className={data.foods.length === 0 ? 'starter-empty' : ''}>
+          {data.foods.length === 0 && <p><strong>The food database is empty.</strong> Add the starter list to get going, or import your own table.</p>}
+          <p className="muted small">
+            The starter list has {STARTER_FOODS.length} common foods for endurance athletes (Thai dishes included) and generic gels, chews, drinks and bars, not specific brands.
+            Numbers are rounded, approximate per-serving values from typical ranges, labelled "estimate". Real portions, recipes and products differ, so check and edit them. Foods already in your database (same name) are skipped and never changed.
+          </p>
+          <div className="row-actions">
+            <button className="btn btn-primary" onClick={addStarter} disabled={missingStarter === 0}>
+              {missingStarter === 0 ? 'All starter foods already added' : `Add starter foods (${missingStarter})`}
+            </button>
+            <button className="btn" onClick={() => setImporting((v) => !v)} aria-expanded={importing}>Import from CSV…</button>
+          </div>
+          {importing && <FoodImport foods={data.foods} onImport={runImport} onClose={() => setImporting(false)} />}
+        </Card>
+      )}
+      {!canEdit && data.foods.length === 0 && <Card><p>Your coach has not added any foods yet.</p></Card>}
+
       <div className="food-list">
-        {foods.length === 0 && <p className="muted">No foods match.</p>}
+        {foods.length === 0 && data.foods.length > 0 && <p className="muted">No foods match.</p>}
         {foods.map((f) => (
           <Card key={f.id} className="food-card">
             {editing === f.id ? (
@@ -120,8 +157,8 @@ export default function FoodDatabase({ data, update, athlete, diaryDate }) {
                 ) : (
                   <div className="row-actions">
                     {athlete && <button className="btn btn-small btn-primary" onClick={() => setLogging(f.id)}>Add to meal log</button>}
-                    <button className="btn btn-small" onClick={() => setEditing(f.id)}>Edit</button>
-                    <button className="btn btn-small btn-danger" onClick={() => del(f)}>Delete</button>
+                    {canEdit && <button className="btn btn-small" onClick={() => setEditing(f.id)}>Edit</button>}
+                    {canEdit && <button className="btn btn-small btn-danger" onClick={() => del(f)}>Delete</button>}
                   </div>
                 )}
               </>
